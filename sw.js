@@ -2,12 +2,14 @@
    بيخزن قشرة التطبيق عشان يفتح من الشاشة الرئيسية حتى لو النت ضعيف.
    طلبات السيرفر (Apps Script) مش بتتعرض له هنا، بتفضل على الشبكة. */
 
-const CACHE = 'okaa-v2';
+const CACHE = 'okaa-v3';
 const SHELL = [
   './',
   'index.html',
   'styles.css',
   'app.js',
+  'i18n.js',
+  'assets/bg-welcome.jpg',
   'admin.html',
   'admin.css',
   'admin.js',
