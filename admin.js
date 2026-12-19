@@ -162,10 +162,11 @@ function applyData(d) {
   if (!d) return;
   state.data = d;
   state.services = (d.services || []).map(function (s) {
-    return { name: s.name, minutes: s.minutes, price: s.price, desc: s.desc, hidden: !!s.hidden };
+    return { name: s.name, name_en: s.name_en || '', minutes: s.minutes, price: s.price,
+             desc: s.desc, desc_en: s.desc_en || '', hidden: !!s.hidden };
   });
   state.barbers = (d.barbers || []).map(function (b) {
-    return { name: b.name, whatsapp: b.whatsapp, open: b.open || '', close: b.close || '' };
+    return { name: b.name, name_en: b.name_en || '', whatsapp: b.whatsapp, open: b.open || '', close: b.close || '' };
   });
   state.closedDays = (d.closed_days || []).slice();
   state.timeOff = (d.time_off || []).slice();
@@ -258,6 +259,16 @@ function renderServices() {
     head.appendChild(name);
     card.appendChild(head);
 
+    var fNameEn = el('label', 'field');
+    fNameEn.appendChild(el('span', '', 'الاسم بالإنجليزي (اختياري)'));
+    var nameEn = el('input');
+    nameEn.type = 'text';
+    nameEn.value = s.name_en || '';
+    nameEn.placeholder = 'Haircut';
+    nameEn.addEventListener('input', function () { s.name_en = nameEn.value; });
+    fNameEn.appendChild(nameEn);
+    card.appendChild(fNameEn);
+
     var row = el('div', 'row2');
     var fMin = el('label', 'field');
     fMin.appendChild(el('span', '', 'المدة (دقيقة)'));
@@ -289,6 +300,15 @@ function renderServices() {
     desc.addEventListener('input', function () { s.desc = desc.value; });
     fDesc.appendChild(desc);
     card.appendChild(fDesc);
+
+    var fDescEn = el('label', 'field');
+    fDescEn.appendChild(el('span', '', 'الوصف بالإنجليزي (اختياري)'));
+    var descEn = el('textarea');
+    descEn.value = s.desc_en || '';
+    descEn.placeholder = 'Optional — English description shown to the customer';
+    descEn.addEventListener('input', function () { s.desc_en = descEn.value; });
+    fDescEn.appendChild(descEn);
+    card.appendChild(fDescEn);
 
     var foot = el('div', 'svc-foot');
     var up = el('button', 'btn-mini', '▲');
@@ -380,6 +400,16 @@ function renderShop() {
     name.addEventListener('input', function () { b.name = name.value; });
     head.appendChild(name);
     card.appendChild(head);
+
+    var fNameEnB = el('label', 'field');
+    fNameEnB.appendChild(el('span', '', 'الاسم بالإنجليزي (يظهر في الوضع الإنجليزي)'));
+    var nameEnB = el('input');
+    nameEnB.type = 'text';
+    nameEnB.value = b.name_en || '';
+    nameEnB.placeholder = 'Ahmed';
+    nameEnB.addEventListener('input', function () { b.name_en = nameEnB.value; });
+    fNameEnB.appendChild(nameEnB);
+    card.appendChild(fNameEnB);
 
     var fWa = el('label', 'field');
     fWa.appendChild(el('span', '', 'رقم واتساب (دولي من غير +)'));
@@ -588,7 +618,7 @@ function bind() {
   $('#btn-logout').addEventListener('click', showLogin);
   $('#btn-refresh').addEventListener('click', function () { loadData(); toast('بنحدّث…'); });
   $('#btn-add-service').addEventListener('click', function () {
-    state.services.push({ name: '', minutes: 30, price: null, desc: '', hidden: false });
+    state.services.push({ name: '', name_en: '', minutes: 30, price: null, desc: '', desc_en: '', hidden: false });
     renderServices();
     var box = $('#services-edit');
     var last = box.lastElementChild;
