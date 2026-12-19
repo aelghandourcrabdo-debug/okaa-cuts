@@ -450,6 +450,11 @@ function book_(params) {
 
     var code = 'OK-' + Utilities.getUuid().replace(/-/g, '').slice(0, 5).toUpperCase();
     var sheet = getSpreadsheet_().getSheetByName(BOOK_SHEET);
+    var rowAt = sheet.getLastRow() + 1;
+    try {
+      sheet.getRange(rowAt, 2, 1, 3).setNumberFormat('@');   // التاريخ والوقت كنص
+      sheet.getRange(rowAt, 8).setNumberFormat('@');
+    } catch (e) {}
     sheet.appendRow([
       code, date, min2hm_(startM), min2hm_(endM), barber.name, service.name,
       service.minutes, (service.price === null ? '' : service.price), name, phone,
@@ -494,13 +499,11 @@ function readBookings_(date, barberName) {
   var out = [];
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
-    var d = r[1];
-    if (d instanceof Date) d = Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-    else d = String(d).slice(0, 10);
-    if (d !== date) continue;
+    var d = cellDate_(r[1]);
+    if (d !== String(date)) continue;
     if (String(r[4]).trim() !== String(barberName).trim()) continue;
     if (String(r[11] || '').trim() === ST_CANCELLED) continue;   // الملغي بيحرّر الميعاد
-    out.push({ start: hm2min_(String(r[2])), end: hm2min_(String(r[3])) });
+    out.push({ start: hm2min_(cellHM_(r[2])), end: hm2min_(cellHM_(r[3])) });
   }
   return out;
 }
@@ -557,6 +560,27 @@ function findService_(s, id) {
   for (var i = 0; i < s.services.length; i++) if (s.services[i].id === key) return s.services[i];
   for (var j = 0; j < s.services.length; j++) if (s.services[j].name === key) return s.services[j];
   return s.services[0];
+}
+
+
+/* خلايا الشيت بترجع أحيانًا Date (جوجل بيحوّل التاريخ/الوقت لوحده) — دي بتوحّدها لنص */
+function ssTz_() {
+  try { return getSpreadsheet_().getSpreadsheetTimeZone() || 'Africa/Cairo'; } catch (e) { return 'Africa/Cairo'; }
+}
+function cellDate_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, ssTz_(), 'yyyy-MM-dd');
+  return String(v === null || v === undefined ? '' : v).trim().slice(0, 10);
+}
+function cellHM_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, ssTz_(), 'HH:mm');
+  var s = String(v === null || v === undefined ? '' : v).trim();
+  var m = s.match(/(\d{1,2}):(\d{2})/);
+  return m ? (m[1].length < 2 ? '0' + m[1] : m[1]) + ':' + m[2] : '00:00';
+}
+function cellNum_(v) {
+  if (v === null || v === undefined || v === '') return null;
+  var n = Number(String(v).replace(/[^\d.]/g, ''));
+  return isNaN(n) || n === 0 ? null : n;
 }
 
 function hm2min_(str) {
@@ -648,20 +672,18 @@ function cancel_(params) {
       return { ok: false, code: 'wrong_phone', message: 'رقم الموبايل مش مطابق للرقم اللي اتحجز بيه' };
     }
 
-    var d = r[1];
-    if (d instanceof Date) d = Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-    else d = String(d).slice(0, 10);
+    var d = cellDate_(r[1]);
 
     var booking = {
       code: String(r[0]),
       date: d,
       day_label: dayLabel_(d),
-      start_label: timeLabel_(hm2min_(String(r[2]))),
-      end_label: timeLabel_(hm2min_(String(r[3]))),
+      start_label: timeLabel_(hm2min_(cellHM_(r[2]))),
+      end_label: timeLabel_(hm2min_(cellHM_(r[3]))),
       barber: String(r[4]),
       service: String(r[5]),
       minutes: Number(r[6]) || 0,
-      price: (String(r[7]).trim() === '' ? null : Number(r[7])),
+      price: cellNum_(r[7]),
       name: String(r[8]),
       phone: String(r[9])
     };
@@ -776,23 +798,21 @@ function adminBookings_(s, now) {
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
     if (!String(r[0] || '').trim()) continue;
-    var d = r[1];
-    if (d instanceof Date) d = Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-    else d = String(d).slice(0, 10);
-    var startM = hm2min_(String(r[2]));
+    var d = cellDate_(r[1]);
+    var startM = hm2min_(cellHM_(r[2]));
     var isPast = (d < now.date) || (d === now.date && startM + (Number(r[6]) || 0) <= now.minutes);
     if (isPast && String(r[11] || '').trim() === ST_CANCELLED) continue;
     out.push({
       code: String(r[0]),
       date: d,
       day_label: dayLabel_(d),
-      start: String(r[2]),
-      end: String(r[3]),
+      start: cellHM_(r[2]),
+      end: cellHM_(r[3]),
       start_label: timeLabel_(startM),
       barber: String(r[4]),
       service: String(r[5]),
       minutes: Number(r[6]) || 0,
-      price: (String(r[7]).trim() === '' ? null : Number(r[7])),
+      price: cellNum_(r[7]),
       name: String(r[8]),
       phone: String(r[9]),
       created: String(r[10]),
