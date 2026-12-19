@@ -27,6 +27,17 @@ function toast(msg) {
   clearTimeout(toast._t);
   toast._t = setTimeout(function () { t.hidden = true; }, 2600);
 }
+/* ١٤:٠٠ ← 2:00 م — نفس تنسيق التطبيق */
+function time12(hhmm) {
+  var p = String(hhmm || '').split(':');
+  if (p.length < 2) return String(hhmm || '');
+  var h = Number(p[0]), m = Number(p[1]);
+  if (isNaN(h) || isNaN(m)) return String(hhmm || '');
+  var suffix = h < 12 ? 'ص' : 'م';
+  var h12 = h % 12; if (h12 === 0) h12 = 12;
+  return h12 + ':' + (m < 10 ? '0' + m : m) + ' ' + suffix;
+}
+
 function esc(v) { return v === null || v === undefined ? '' : String(v); }
 
 function api(action, params, timeoutMs) {
@@ -440,7 +451,7 @@ function renderTimeOff() {
   list.forEach(function (t) {
     var card = el('div', 'bk to-row');
     var top = el('div', 'bk-top');
-    top.appendChild(el('span', 'bk-time', t.from + ' — ' + t.to));
+    top.appendChild(el('span', 'bk-time', time12(t.from) + ' — ' + time12(t.to)));
     top.appendChild(el('span', 'bk-day', t.day_label + ' ' + t.date));
     card.appendChild(top);
     card.appendChild(el('p', 'bk-name', t.barber + (t.note ? ' — ' + t.note : '')));
