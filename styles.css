@@ -184,6 +184,24 @@ main{max-width:560px;margin:0 auto;padding:var(--s5) var(--s4) var(--s2)}
   box-shadow:0 6px 20px rgba(0,0,0,.26);
 }
 
+/* شريط الخدمات المختارة */
+.svc-bar{
+  position:sticky;bottom:0;z-index:5;margin:var(--s4) 0 0;
+  background:linear-gradient(180deg, rgba(8,7,10,0) 0%, rgba(8,7,10,.92) 22%, var(--black) 100%);
+  padding:var(--s4) 0 var(--s2);
+  display:flex;flex-direction:column;gap:var(--s2);
+}
+.svc-bar-txt{display:flex;flex-direction:column;gap:2px;text-align:center}
+.svc-bar-txt strong{font-size:var(--t-sm);color:var(--gold-l)}
+.svc-bar-txt span{font-size:var(--t-xs);color:rgba(244,241,234,.75)}
+.card.picked{border-color:var(--gold);box-shadow:0 0 0 2px rgba(212,175,55,.45)}
+.card .card-check{
+  width:22px;height:22px;border-radius:50%;flex:0 0 22px;
+  border:1.5px solid rgba(212,175,55,.5);display:grid;place-items:center;
+  color:var(--gold-l);font-size:13px;font-weight:900;background:rgba(212,175,55,.08);
+}
+.card.picked .card-check{background:var(--gold);color:var(--black);border-color:var(--gold)}
+
 /* ---------- day strip ---------- */
 .daystrip{
   display:flex;gap:var(--s2);overflow-x:auto;padding:2px 2px var(--s3);
@@ -204,6 +222,12 @@ main{max-width:560px;margin:0 auto;padding:var(--s5) var(--s4) var(--s2)}
 .day .d-name{font-size:var(--t-xs);opacity:.75}
 .day .d-num{font-size:var(--t-lg);font-weight:800;line-height:1.25}
 .day .d-mon{font-size:11px;opacity:.65}
+.day.closed{
+  background:rgba(255,252,246,.28);border-style:dashed;border-color:rgba(244,241,234,.3);
+  color:rgba(244,241,234,.5);cursor:not-allowed;box-shadow:none;
+}
+.day.closed .d-num{text-decoration:line-through;text-decoration-thickness:1px}
+.day.closed .d-mon{color:rgba(244,241,234,.55);opacity:1;font-weight:700}
 
 /* ---------- slots ---------- */
 .slots-legend{display:flex;gap:var(--s4);font-size:var(--t-xs);color:rgba(244,241,234,.72);margin:var(--s1) 0 var(--s3)}
@@ -212,6 +236,7 @@ main{max-width:560px;margin:0 auto;padding:var(--s5) var(--s4) var(--s2)}
 .lg-free::before{background:#DDF3E6;border:1px solid #A9D9BC}
 .lg-busy::before{background:#CFC7BA;border:1px solid #AFA695}
 .lg-past::before{background:transparent;border:1px dashed rgba(244,241,234,.5)}
+.lg-blocked::before{background:rgba(212,175,55,.18);border:1px solid rgba(212,175,55,.55)}
 
 .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s2)}
 @media (max-width:360px){.slots{grid-template-columns:repeat(3,1fr)}}
@@ -239,6 +264,13 @@ main{max-width:560px;margin:0 auto;padding:var(--s5) var(--s4) var(--s2)}
   background:rgba(255,252,246,.35);border-style:dashed;border-color:rgba(244,241,234,.35);
   color:rgba(244,241,234,.55);cursor:default;
 }
+.slot.blocked{
+  background:rgba(212,175,55,.1);
+  background-image:repeating-linear-gradient(45deg, rgba(212,175,55,.14) 0 5px, transparent 5px 10px);
+  border-color:rgba(212,175,55,.45);color:rgba(243,220,155,.85);cursor:default;
+}
+.slot.blocked .s-tag{opacity:.9}
+
 .slot.chosen{
   background:var(--black);border-color:var(--gold);color:var(--gold-l);
   box-shadow:0 0 0 2px rgba(212,175,55,.45);
@@ -404,3 +436,76 @@ main{max-width:560px;margin:0 auto;padding:var(--s5) var(--s4) var(--s2)}
   text-decoration:underline;text-underline-offset:3px;padding:var(--s2);
 }
 .shop-footer a.foot-addr:active{color:var(--gold-l)}
+
+/* ================== لمسة ذهبية + حركة (polish pass) ================== */
+
+/* البطاقات: خلفية غامقة متدرجة + خط ذهبي رفيع */
+.card{
+  background:linear-gradient(158deg,#171310 0%,#0d0b09 100%);
+  border:1px solid rgba(212,175,55,.24);
+  color:var(--cream);
+  box-shadow:0 8px 24px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.03);
+}
+.card:active{transform:scale(.975)}
+.card .card-title{color:var(--cream)}
+.card .card-sub{color:rgba(244,241,234,.62)}
+.card .card-price{color:var(--gold-l)}
+.card .card-desc{color:rgba(244,241,234,.6)}
+.card[aria-pressed="true"],.card.picked{
+  border-color:rgba(212,175,55,.9);
+  background:linear-gradient(158deg,#241d12 0%,#14100a 100%);
+  box-shadow:0 0 0 1px rgba(212,175,55,.5), 0 0 22px rgba(212,175,55,.2), 0 10px 26px rgba(0,0,0,.5);
+}
+.card .avatar{background:#0b0a08;border-color:rgba(212,175,55,.5)}
+.card[aria-pressed="true"] .avatar{background:var(--gold);color:#0b0a08}
+
+/* الأيام والسلات من نفس العائلة */
+.day{background:linear-gradient(160deg,#171310,#0d0b09);border:1px solid rgba(212,175,55,.22);color:var(--cream)}
+.day[aria-pressed="true"]{background:linear-gradient(160deg,#2a2114,#171208);border-color:var(--gold);box-shadow:0 0 18px rgba(212,175,55,.25)}
+.slot{background:linear-gradient(160deg,#121a14,#0b100c);border:1px solid rgba(140,205,165,.35);color:#E6F6EC}
+.slot .s-tag{color:rgba(230,246,236,.65)}
+.slot.busy{background:linear-gradient(160deg,#241f18,#14110c);border-color:rgba(212,175,55,.16);color:rgba(244,241,234,.42)}
+.slot.blocked{
+  background:repeating-linear-gradient(45deg,rgba(212,175,55,.10) 0 5px,transparent 5px 10px),linear-gradient(160deg,#191510,#0d0b09);
+  border-color:rgba(212,175,55,.35);color:rgba(243,220,155,.8);
+}
+.slot.chosen{background:linear-gradient(160deg,#2a2114,#14100a);border-color:var(--gold);color:var(--gold-l);box-shadow:0 0 0 2px rgba(212,175,55,.4),0 0 18px rgba(212,175,55,.3)}
+.slot.past{background:transparent;border-style:dashed;border-color:rgba(244,241,234,.28);color:rgba(244,241,234,.38)}
+
+/* رأس الخطوة */
+.step-head h2{font-size:calc(var(--t-xl) + 3px);font-weight:800;color:var(--cream);letter-spacing:.02em}
+.step-num{
+  width:32px;height:32px;flex:0 0 32px;
+  background:radial-gradient(circle at 30% 25%,#2a2114,#0b0a08);
+  border:1.5px solid var(--gold);color:var(--gold-l);
+  box-shadow:0 0 14px rgba(212,175,55,.28);font-size:var(--t-sm);
+}
+
+/* شريط تقدم رفيع */
+.stepper{gap:5px}
+.stepper i{width:100%;max-width:64px;height:3px;border-radius:2px;background:rgba(244,241,234,.14)}
+.stepper i.done{background:rgba(212,175,55,.6)}
+.stepper i.now{background:linear-gradient(90deg,var(--gold),#F3DC9B);box-shadow:0 0 10px rgba(212,175,55,.5);width:100%}
+
+/* لمسة ذهبية عند الضغط */
+.btn,.card,.day,.slot{position:relative;overflow:hidden}
+.btn::after,.card::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(circle at var(--rx,50%) var(--ry,50%),rgba(212,175,55,.35),transparent 60%);
+  opacity:0;transition:opacity .25s ease;
+}
+.btn:active::after,.card:active::after{opacity:1}
+
+/* الظهور مع السكرول */
+.reveal{
+  opacity:0;transform:translateY(14px);
+  transition:opacity .5s cubic-bezier(.22,.61,.36,1),transform .5s cubic-bezier(.22,.61,.36,1);
+  transition-delay:calc(var(--i,0) * 70ms);
+}
+.reveal.in{opacity:1;transform:none}
+
+@media (prefers-reduced-motion: reduce){
+  .reveal{opacity:1!important;transform:none!important;transition:none!important}
+  .step.in{animation:none!important}
+  .btn::after,.card::after{display:none}
+}
