@@ -65,6 +65,129 @@ function time12(hhmm) {
 
 function esc(v) { return v === null || v === undefined ? '' : String(v); }
 
+/* ---------- تذكير واتساب ---------- */
+var REMIND_MIN = 15;
+
+/* 21:30 ← 2130 دقيقة من نص الليل */
+function hmMin(hm) {
+  var p = String(hm || '').split(':');
+  if (p.length < 2) return NaN;
+  var h = Number(p[0]), m = Number(p[1]);
+  if (isNaN(h) || isNaN(m)) return NaN;
+  return h * 60 + m;
+}
+
+/* رقم اليوم من تاريخ 2026-12-19 */
+function dayNum(iso) {
+  var p = String(iso || '').split('-');
+  if (p.length !== 3) return NaN;
+  var d = Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  return isNaN(d) ? NaN : Math.floor(d / 86400000);
+}
+
+/* الساعة عند المحل دلوقتي: بنبدأ من وقت السيرفر وبنزوّد اللي عدّى */
+function shopClock() {
+  var b = state.nowBase;
+  if (!b) return null;
+  var mins = b.minutes + Math.floor((Date.now() - b.at) / 60000);
+  var date = b.date;
+  var shift = Math.floor(mins / 1440);
+  if (shift > 0) {
+    mins -= shift * 1440;
+    var p = String(date).split('-');
+    var d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + shift));
+    date = d.toISOString().slice(0, 10);
+  }
+  return { date: date, minutes: mins };
+}
+
+/* دقايق فاضلة على الحجز — سالب يعني الميعاد بدأ */
+function minsLeft(b) {
+  var c = shopClock();
+  if (!c) return null;
+  var dn = dayNum(b.date), cn = dayNum(c.date), sm = hmMin(b.start);
+  if (isNaN(dn) || isNaN(cn) || isNaN(sm)) return null;
+  return (dn - cn) * 1440 + sm - c.minutes;
+}
+
+/* 21:30 ← 9:30 مساءً */
+function timeMsg(hm) {
+  var m = hmMin(hm);
+  if (isNaN(m)) return String(hm || '');
+  var h = Math.floor(m / 60) % 24, mi = m % 60;
+  var h12 = h % 12;
+  if (h12 === 0) h12 = 12;
+  return h12 + ':' + (mi < 10 ? '0' + mi : mi) + ' ' + (h < 12 ? 'صباحاً' : 'مساءً');
+}
+
+/* 01012345678 ← 201012345678 */
+function waNumber(phone) {
+  var d = String(phone || '').replace(/[^\d]/g, '');
+  if (d.indexOf('00') === 0) d = d.slice(2);
+  if (d.charAt(0) === '0') d = '20' + d.slice(1);
+  else if (d.length === 10 && d.charAt(0) === '1') d = '20' + d;
+  return d.length >= 10 ? d : '';
+}
+
+function reminderText(b, left) {
+  return [
+    'أهلاً وسهلاً يا ' + String(b.name || '').trim() + ' 👋',
+    'نورت OKAA CUTS',
+    '',
+    'شكراً إنك حجزت معانا، ومعادك محفوظ باسمك.',
+    '',
+    'بنفكرك إن معادك النهاردة',
+    'الساعة ' + timeMsg(b.start),
+    (left < 1 ? 'معادك دلوقتي' : 'وفاضل عليه ' + left + ' دقايق بس'),
+    '',
+    'نتمنى توصلك بدري شوية عشان نبدأ في ميعادنا من غير تأخير.',
+    '',
+    'العنوان: محلة زياد، مقابل مسجد الحرمين',
+    'التليفون: 01557247177',
+    '',
+    'مستنينك، ونتمنى تعجبك الخدمة'
+  ].join('\n');
+}
+
+function reminderUrl(b, left) {
+  var num = waNumber(b.phone);
+  if (!num) return '';
+  return 'https://wa.me/' + num + '?text=' + encodeURIComponent(reminderText(b, left));
+}
+
+function reminderBtn(b) {
+  if (!waNumber(b.phone)) return null;
+  var a = el('a', 'btn-mini rm-btn dim');
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.appendChild(el('span', 'rm-label', 'تذكير'));
+  var chip = el('span', 'rm-chip');
+  chip.hidden = true;
+  a.appendChild(chip);
+  a._bk = b;
+  a._chip = chip;
+  refreshReminder(a);
+  return a;
+}
+
+function refreshReminder(a) {
+  var left = minsLeft(a._bk);
+  if (left === null || left < 0) { a.hidden = true; return; }
+  a.hidden = false;
+  var hot = left <= REMIND_MIN;
+  a.classList.toggle('hot', hot);
+  a.classList.toggle('dim', !hot);
+  a._chip.hidden = !hot;
+  a._chip.textContent = left < 1 ? 'دلوقتي' : left + ' د';
+  a.href = reminderUrl(a._bk, left);
+  a.setAttribute('aria-label', 'تذكير واتساب لـ ' + String(a._bk.name || '') + ' الساعة ' + timeMsg(a._bk.start));
+}
+
+function refreshReminders() {
+  var list = document.querySelectorAll('.rm-btn');
+  for (var i = 0; i < list.length; i++) refreshReminder(list[i]);
+}
+
 function api(action, params, timeoutMs) {
   return new Promise(function (resolve, reject) {
     if (!API_URL || API_URL.indexOf('PASTE_') === 0) {
@@ -211,6 +334,8 @@ function handleAuth(res) {
 function applyData(d) {
   if (!d) return;
   state.data = d;
+  /* وقت السيرفر عند لحظة التحميل — الأساس اللي بنحسب منه الدقايق الفاضلة */
+  state.nowBase = { date: d.today, minutes: Number(d.now_minutes) || 0, at: Date.now() };
   state.services = (d.services || []).map(function (s) {
     return { name: s.name, name_en: s.name_en || '', minutes: s.minutes, price: s.price,
              desc: s.desc, desc_en: s.desc_en || '', hidden: !!s.hidden };
@@ -274,6 +399,8 @@ function renderBookings() {
       cancelBtn.type = 'button';
       cancelBtn.addEventListener('click', function () { cancelBooking(b.code, cancelBtn); });
       actions.appendChild(cancelBtn);
+      var rm = reminderBtn(b);
+      if (rm) actions.appendChild(rm);
       card.appendChild(actions);
     }
     box.appendChild(card);
@@ -692,6 +819,15 @@ function bind() {
     $('#pane-pin').hidden = name !== 'pin';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
+
+  /* اللينك بيتجدد عند الضغط عشان الدقايق تبقى صح، وكل 20 ثانية عشان الزرار يبان في آخره */
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('.rm-btn') : null;
+    if (!a || !a._bk) return;
+    var left = minsLeft(a._bk);
+    a.href = reminderUrl(a._bk, left < 0 ? 0 : left);
+  }, true);
+  setInterval(refreshReminders, 20000);
 
   $('#bookings-filter').addEventListener('click', function (e) {
     var b = e.target.closest('.seg-btn');
