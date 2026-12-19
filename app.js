@@ -9,7 +9,7 @@ const CFG_KEY = 'okaa.config.v1';
 const state = {
   cfg: null,
   barber: null,
-  service: null,
+  services: [],
   date: null,
   slots: [],
   start: null,
@@ -98,6 +98,27 @@ function toast(msg) {
 
 function pad(n) { return (n < 10 ? '0' : '') + n; }
 
+/* هل اليوم مقفول؟ (أيام الإغلاق بتيجي من السيرفر) */
+function isClosedDate(ds) {
+  if (!state.cfg || !state.cfg.closed_days) return false;
+  var p = String(ds).split('-');
+  if (p.length !== 3) return false;
+  var wd = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12, 0, 0).getDay();
+  return state.cfg.closed_days.indexOf(wd) >= 0;
+}
+
+/* أول يوم مفتوح من النهارده */
+function firstOpenDate() {
+  var today = state.cfg ? state.cfg.today : null;
+  if (!today) return today;
+  var d = parseDate(today);
+  for (var i = 0; i < 14; i++) {
+    var ds = dateStr(new Date(d.getTime() + i * 86400000));
+    if (!isClosedDate(ds)) return ds;
+  }
+  return today;
+}
+
 function dateStr(d) {
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 }
@@ -142,6 +163,45 @@ function loadConfig() {
 
 /* ---------------- rendering ---------------- */
 
+/* ---------------- الظهور التدريجي مع السكرول ---------------- */
+var __io = null;
+var __reduced = false;
+try { __reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+
+function io_() {
+  if (__io || !('IntersectionObserver' in window)) return __io;
+  __io = new IntersectionObserver(function (entries) {
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].isIntersecting) {
+        entries[i].target.classList.add('in');
+        __io.unobserve(entries[i].target);
+      }
+    }
+  }, { rootMargin: '0px 0px -12% 0px', threshold: 0.01 });
+  return __io;
+}
+
+/* يجهّز عناصر قائمة للظهور المتتابع (مرة واحدة لكل عنصر) */
+function armReveal(nodes, maxStagger) {
+  if (!nodes || !nodes.length) return;
+  if (__reduced) return;
+  var io = io_();
+  if (!io) return;
+  var cap = maxStagger || 8;
+  for (var i = 0; i < nodes.length; i++) {
+    var n = nodes[i];
+    if (n.classList.contains('reveal')) continue;
+    n.classList.add('reveal');
+    n.style.setProperty('--i', String(Math.min(i, cap)));
+    io.observe(n);
+  }
+}
+
+function childrenOf(sel) {
+  var box = $(sel);
+  return box ? Array.prototype.slice.call(box.children) : [];
+}
+
 function renderBarbers() {
   var box = $('#barbers');
   box.innerHTML = '';
@@ -159,6 +219,29 @@ function renderBarbers() {
     btn.addEventListener('click', function () { pickBarber(b); });
     box.appendChild(btn);
   });
+  armReveal(Array.prototype.slice.call(box.children));
+}
+
+function pickedIndex(id) {
+  for (var i = 0; i < state.services.length; i++) if (state.services[i].id === id) return i;
+  return -1;
+}
+function selMinutes() {
+  var t = 0;
+  for (var i = 0; i < state.services.length; i++) t += Number(state.services[i].minutes) || 0;
+  return t;
+}
+function selPrice() {
+  var sum = 0;
+  for (var i = 0; i < state.services.length; i++) {
+    var p = state.services[i].price;
+    if (p === null || p === undefined || Number(p) <= 0) return null;
+    sum += Number(p);
+  }
+  return sum > 0 ? sum : null;
+}
+function selLabel() {
+  return state.services.map(function (x) { return x.name; }).join(' + ');
 }
 
 function renderServices() {
@@ -168,7 +251,11 @@ function renderServices() {
   state.cfg.services.forEach(function (s) {
     var btn = el('button', 'card');
     btn.type = 'button';
-    btn.setAttribute('aria-pressed', String(!!state.service && state.service.id === s.id));
+    var on = pickedIndex(s.id) >= 0;
+    if (on) btn.classList.add('picked');
+    btn.setAttribute('aria-pressed', String(on));
+    var chk = el('span', 'card-check', on ? '✓' : '');
+    btn.appendChild(chk);
     var main = el('span', 'card-main');
     main.appendChild(el('span', 'card-title', s.name));
     main.appendChild(el('span', 'card-sub', s.minutes + ' دقيقة'));
@@ -184,6 +271,19 @@ function renderServices() {
     btn.addEventListener('click', function () { pickService(s); });
     box.appendChild(btn);
   });
+  renderServiceBar();
+  armReveal(Array.prototype.slice.call(box.children));
+}
+
+function renderServiceBar() {
+  var bar = $('#svc-bar');
+  var count = state.services.length;
+  bar.hidden = count === 0;
+  if (!count) return;
+  $('#svc-bar-count').textContent = count === 1 ? 'خدمة واحدة مختارة' : count + ' خدمات مختارة';
+  var price = selPrice();
+  $('#svc-bar-sum').textContent = selMinutes() + ' دقيقة' +
+    (price === null ? ' — السعر عند الحجز' : ' — ' + price + ' ج.م');
 }
 
 function renderDays() {
@@ -196,15 +296,22 @@ function renderDays() {
     var ds = dateStr(d);
     var btn = el('button', 'day');
     btn.type = 'button';
+    var shut = isClosedDate(ds);
+    if (shut) btn.classList.add('closed');
     btn.setAttribute('aria-pressed', String(state.date === ds));
+    btn.setAttribute('aria-disabled', shut ? 'true' : 'false');
     btn.appendChild(el('span', 'd-name', i === 0 ? 'النهارده' : WEEKDAYS[d.getDay()]));
     btn.appendChild(el('span', 'd-num', String(d.getDate())));
-    btn.appendChild(el('span', 'd-mon', MONTHS[d.getMonth()]));
-    (function (dsCopy) {
-      btn.addEventListener('click', function () { pickDay(dsCopy); });
-    })(ds);
+    btn.appendChild(el('span', 'd-mon', shut ? 'مقفول' : MONTHS[d.getMonth()]));
+    (function (dsCopy, closed) {
+      btn.addEventListener('click', function () {
+        if (closed) { toast('المحل مقفول يوم ' + WEEKDAYS[parseDate(dsCopy).getDay()] + '، اختار يوم تاني'); return; }
+        pickDay(dsCopy);
+      });
+    })(ds, shut);
     box.appendChild(btn);
   }
+  armReveal(Array.prototype.slice.call(box.children));
 }
 
 function renderSlots() {
@@ -226,6 +333,13 @@ function renderSlots() {
       btn.appendChild(el('span', 's-tag', 'محجوز'));
       btn.setAttribute('aria-disabled', 'true');
       btn.addEventListener('click', function () { openBusySheet(s); });
+    } else if (s.status === 'blocked') {
+      btn.classList.add('blocked');
+      btn.appendChild(el('span', 's-tag', 'مش متاح'));
+      btn.setAttribute('aria-disabled', 'true');
+      btn.addEventListener('click', function () {
+        toast(state.barber.name + ' مش متاح الساعة دي، جرّب وقت تاني أو الحلاق التاني');
+      });
     } else {
       btn.classList.add('past');
       btn.appendChild(el('span', 's-tag', 'عدّى'));
@@ -236,6 +350,8 @@ function renderSlots() {
     box.appendChild(btn);
   });
 
+  armReveal(Array.prototype.slice.call(box.children), 10);
+
   var hint = $('#slots-hint');
   if (!state.slots.length) {
     hint.className = 'hint warn';
@@ -245,15 +361,24 @@ function renderSlots() {
     hint.textContent = 'كل المواعيد في اليوم ده محجوزة مع ' + state.barber.name + '. جرّب يوم تاني.';
   } else {
     hint.className = 'hint';
-    hint.textContent = 'الحجز بياخد ' + state.service.minutes + ' دقيقة. اضغط على أي وقت فاضي تكمل.';
+    hint.textContent = 'الحجز بياخد ' + selMinutes() + ' دقيقة. اضغط على أي وقت فاضي تكمل.';
   }
 }
+
+/* موضع اللمعة الذهبية عند الضغط */
+document.addEventListener('pointerdown', function (e) {
+  var n = e.target && e.target.closest ? e.target.closest('.btn,.card') : null;
+  if (!n) return;
+  var r = n.getBoundingClientRect();
+  n.style.setProperty('--rx', Math.round(((e.clientX - r.left) / r.width) * 100) + '%');
+  n.style.setProperty('--ry', Math.round(((e.clientY - r.top) / r.height) * 100) + '%');
+}, { passive: true });
 
 /* ---------------- flow ---------------- */
 
 function pickBarber(b) {
   state.barber = b;
-  state.service = null;
+  state.services = [];
   state.date = null;
   state.slots = [];
   state.start = null;
@@ -267,13 +392,19 @@ function pickBarber(b) {
 }
 
 function pickService(s) {
-  state.service = s;
+  var at = pickedIndex(s.id);
+  if (at >= 0) state.services.splice(at, 1);
+  else state.services.push(s);
   state.start = null;
   renderServices();
   var note = $('#svc-note');
-  if (s.desc) { note.textContent = s.desc; note.hidden = false; }
-  else { note.textContent = ''; note.hidden = true; }
-  if (!state.date) state.date = state.cfg.today;
+  if (at < 0 && s.desc) { note.textContent = s.desc; note.hidden = false; }
+  else if (at >= 0) { note.textContent = ''; note.hidden = true; }
+}
+
+function goToTime() {
+  if (!state.services.length) { toast('اختار خدمة واحدة على الأقل'); return; }
+  if (!state.date || isClosedDate(state.date)) state.date = firstOpenDate();
   renderDays();
   show('#step-time');
   hide('#step-details');
@@ -283,6 +414,7 @@ function pickService(s) {
 }
 
 function pickDay(ds) {
+  if (isClosedDate(ds)) { toast('اليوم ده مقفول، اختار يوم تاني'); return; }
   state.date = ds;
   state.start = null;
   renderDays();
@@ -296,7 +428,7 @@ function loadDay() {
   return api('day', {
     date: state.date,
     barber: state.barber.id,
-    service: state.service.id
+    services: state.services.map(function (x) { return x.id; }).join(',')
   }).then(function (res) {
     if (!res || !res.ok) {
       box.innerHTML = '';
@@ -305,6 +437,12 @@ function loadDay() {
       return;
     }
     state.slots = res.slots || [];
+    if (res.closed) {
+      box.innerHTML = '';
+      $('#slots-hint').className = 'hint warn';
+      $('#slots-hint').textContent = 'المحل مقفول يوم ' + (res.closed_label || '') + '. اختار يوم تاني.';
+      return;
+    }
     renderSlots();
   }).catch(function () {
     box.innerHTML = '';
@@ -323,14 +461,27 @@ function pickSlot(s) {
   $('#step-details').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+/* تنسيق الوقت بصيغة ١٢ ساعة مع ص/م — مصدر واحد لكل الشاشات */
+function timeLabelOf(t) {
+  for (var i = 0; i < state.slots.length; i++) {
+    if (state.slots[i].t === t) return state.slots[i].label;
+  }
+  var p = String(t).split(':');
+  var h = Number(p[0]), m = Number(p[1]);
+  var suffix = h < 12 ? 'ص' : 'م';
+  var h12 = h % 12; if (h12 === 0) h12 = 12;
+  return h12 + ':' + (m < 10 ? '0' + m : m) + ' ' + suffix;
+}
+
 function renderSummary() {
   var box = $('#summary');
   box.innerHTML = '';
   var rows = [
     ['الحلاق', state.barber.name],
-    ['الخدمة', state.service.name + ' — ' + state.service.minutes + ' دقيقة'],
+    ['الخدمات', selLabel()],
+    ['المدة', selMinutes() + ' دقيقة'],
     ['اليوم', dayLabel(state.date)],
-    ['الساعة', state.start]
+    ['الساعة', timeLabelOf(state.start)]
   ];
   rows.forEach(function (r) {
     var d = el('div');
@@ -400,7 +551,7 @@ function submitBooking(ev) {
     date: state.date,
     start: state.start,
     barber: state.barber.id,
-    service: state.service.id,
+    services: state.services.map(function (x) { return x.id; }).join(','),
     name: name,
     phone: phone
   }, 25000).then(function (res) {
@@ -454,7 +605,8 @@ function showConfirmation(res) {
   list.innerHTML = '';
   [
     ['الحلاق', b.barber],
-    ['الخدمة', b.service + ' (' + b.minutes + ' دقيقة)'],
+    ['الخدمات', b.service],
+    ['المدة', b.minutes + ' دقيقة'],
     ['اليوم', b.day_label],
     ['الساعة', b.start_label],
     ...(b.price ? [['السعر', b.price + ' ج.م']] : []),
@@ -584,7 +736,7 @@ function submitCancel(ev) {
 
 function resetFlow() {
   state.barber = null;
-  state.service = null;
+  state.services = [];
   state.date = null;
   state.slots = [];
   state.start = null;
@@ -619,15 +771,16 @@ function bind() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
   $('#btn-again').addEventListener('click', resetFlow);
+  $('#btn-svc-next').addEventListener('click', goToTime);
   document.querySelectorAll('[data-close-sheet]').forEach(function (n) {
     n.addEventListener('click', closeSheet);
   });
   document.querySelectorAll('[data-back]').forEach(function (n) {
     n.addEventListener('click', function () {
       var to = n.getAttribute('data-back');
-      if (to === '1') { hide('#step-service'); hide('#step-time'); hide('#step-details'); show('#step-barber'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-      if (to === '2') { hide('#step-details'); $('#step-service').scrollIntoView({ behavior: 'smooth' }); }
-      if (to === '3') { hide('#step-details'); $('#step-time').scrollIntoView({ behavior: 'smooth' }); }
+      if (to === '1') { show('#step-barber'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+      if (to === '2') { show('#step-service'); $('#step-service').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      if (to === '3') { show('#step-time'); $('#step-time').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     });
   });
 
@@ -635,19 +788,20 @@ function bind() {
     var off = navigator.onLine === false;
     $('#offline-banner').hidden = !off;
   }
-  window.addEventListener('online', function () { net(); if (state.barber && state.service) loadDay(); });
+  window.addEventListener('online', function () { net(); if (state.barber && state.services.length) loadDay(); });
   window.addEventListener('offline', net);
   net();
 }
 
 function boot() {
   bind();
+  armReveal(Array.prototype.slice.call(document.querySelectorAll('#step-welcome > *')));
   updateStepper(0);
 
   var cached = cachedConfig();
   if (cached) {
     state.cfg = cached;
-    state.date = cached.today;
+    state.date = firstOpenDate();
     renderBarbers();
   } else {
     $('#barbers').innerHTML = '<p class="hint">بنحمّل التطبيق…</p>';
@@ -656,10 +810,10 @@ function boot() {
   loadConfig().then(function (cfg) {
     var todayChanged = !state.cfg || state.cfg.today !== cfg.today;
     state.cfg = cfg;
-    if (todayChanged || !state.date) state.date = cfg.today;
+    if (todayChanged || !state.date || isClosedDate(state.date)) state.date = firstOpenDate();
     renderBarbers();
     renderDays();
-    if (state.barber && state.service) loadDay();
+    if (state.barber && state.services.length) loadDay();
   }).catch(function () {
     if (!cached) {
       $('#barbers').innerHTML = '';
