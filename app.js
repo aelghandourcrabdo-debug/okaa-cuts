@@ -737,11 +737,11 @@ function submitCancel(ev) {
 
   var btn = $('#btn-cancel-submit');
   btn.disabled = true;
-  btn.textContent = 'بنلغي…';
+  btn.textContent = tr('بنلغي…');
 
-  api('cancel', { code: code, phone: phone }, 25000).then(function (res) {
+  api('cancel', { code: code, phone: phone, lang: (typeof OKAA_LANG !== 'undefined' ? OKAA_LANG : 'ar') }, 25000).then(function (res) {
     btn.disabled = false;
-    btn.textContent = 'أكّد الإلغاء';
+    btn.textContent = tr('أكّد الإلغاء');
     if (!res || res.ok !== true) {
       err.textContent = (res && res.message) || 'مش عارفين نلغي الحجز، جرّب تاني.';
       err.hidden = false;
@@ -750,7 +750,7 @@ function submitCancel(ev) {
     showCancelResult(res, res.code === 'already');
   }).catch(function () {
     btn.disabled = false;
-    btn.textContent = 'أكّد الإلغاء';
+    btn.textContent = tr('أكّد الإلغاء');
     err.textContent = 'مفيش اتصال بالسيرفر، جرّب تاني.';
     err.hidden = false;
   });
