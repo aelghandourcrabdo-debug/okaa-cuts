@@ -127,12 +127,24 @@ function parseDate(s) {
   return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
 }
 
-var WEEKDAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-var MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+var WEEKDAYS_AR = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+var MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+var WEEKDAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+var MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+var WEEKDAYS = WEEKDAYS_AR.slice();
+var MONTHS = MONTHS_AR.slice();
+function syncLangArrays() {
+  var en = (typeof okEn === 'function') && okEn();
+  WEEKDAYS = en ? WEEKDAYS_EN : WEEKDAYS_AR;
+  MONTHS = en ? MONTHS_EN : MONTHS_AR;
+}
 
 function dayLabel(s) {
   var d = parseDate(s);
-  return WEEKDAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
+  var en = (typeof okEn === 'function') && okEn();
+  return en
+    ? WEEKDAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear()
+    : WEEKDAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
 }
 
 function waNumber(raw) {
@@ -210,9 +222,10 @@ function renderBarbers() {
     var btn = el('button', 'card');
     btn.type = 'button';
     btn.setAttribute('aria-pressed', String(!!state.barber && state.barber.id === b.id));
-    var av = el('span', 'avatar', b.name.slice(0, 1));
+    var shown = nameByLang(b.name, b.name_en);
+    var av = el('span', 'avatar', shown.slice(0, 1));
     var main = el('span', 'card-main');
-    main.appendChild(el('span', 'card-title', b.name));
+    main.appendChild(el('span', 'card-title', shown));
     main.appendChild(el('span', 'card-sub', 'حلاق'));
     btn.appendChild(av);
     btn.appendChild(main);
@@ -241,7 +254,7 @@ function selPrice() {
   return sum > 0 ? sum : null;
 }
 function selLabel() {
-  return state.services.map(function (x) { return x.name; }).join(' + ');
+  return state.services.map(function (x) { return nameByLang(x.name, x.name_en); }).join(' + ');
 }
 
 function renderServices() {
@@ -257,14 +270,15 @@ function renderServices() {
     var chk = el('span', 'card-check', on ? '✓' : '');
     btn.appendChild(chk);
     var main = el('span', 'card-main');
-    main.appendChild(el('span', 'card-title', s.name));
-    main.appendChild(el('span', 'card-sub', s.minutes + ' دقيقة'));
-    if (s.desc) main.appendChild(el('span', 'card-desc', s.desc));
+    main.appendChild(el('span', 'card-title', nameByLang(s.name, s.name_en)));
+    main.appendChild(el('span', 'card-sub', s.minutes + ' ' + tr('دقيقة')));
+    var descTxt = nameByLang(s.desc || '', s.desc_en || '');
+    if (descTxt) main.appendChild(el('span', 'card-desc', descTxt));
     var side = el('span', 'card-side');
     if (s.price !== null && s.price !== undefined && Number(s.price) > 0) {
-      side.appendChild(el('span', 'card-price', Number(s.price) + ' ج.م'));
+      side.appendChild(el('span', 'card-price', Number(s.price) + ' ' + tr('ج.م')));
     } else {
-      side.appendChild(el('span', 'card-price card-price-tbd', 'السعر عند الحجز'));
+      side.appendChild(el('span', 'card-price card-price-tbd', tr('السعر عند الحجز')));
     }
     btn.appendChild(main);
     btn.appendChild(side);
@@ -322,7 +336,7 @@ function renderSlots() {
   state.slots.forEach(function (s) {
     var btn = el('button', 'slot');
     btn.type = 'button';
-    btn.appendChild(el('span', 's-time', s.label));
+    btn.appendChild(el('span', 's-time', clockLabel(s.t)));
     if (s.status === 'free') {
       anyFree = true;
       btn.appendChild(el('span', 's-tag', 'فاضي'));
@@ -477,11 +491,11 @@ function renderSummary() {
   var box = $('#summary');
   box.innerHTML = '';
   var rows = [
-    ['الحلاق', state.barber.name],
-    ['الخدمات', selLabel()],
-    ['المدة', selMinutes() + ' دقيقة'],
-    ['اليوم', dayLabel(state.date)],
-    ['الساعة', timeLabelOf(state.start)]
+    [tr('الحلاق'), nameByLang(state.barber.name, state.barber.name_en)],
+    [tr('الخدمات'), selLabel()],
+    [tr('المدة'), selMinutes() + ' ' + tr('دقيقة')],
+    [tr('اليوم'), dayLabel(state.date)],
+    [tr('الساعة'), clockLabel(state.start)]
   ];
   rows.forEach(function (r) {
     var d = el('div');
@@ -552,6 +566,7 @@ function submitBooking(ev) {
     start: state.start,
     barber: state.barber.id,
     services: state.services.map(function (x) { return x.id; }).join(','),
+    lang: (typeof OKAA_LANG !== 'undefined' ? OKAA_LANG : 'ar'),
     name: name,
     phone: phone
   }, 25000).then(function (res) {
@@ -604,13 +619,13 @@ function showConfirmation(res) {
   var list = $('#done-list');
   list.innerHTML = '';
   [
-    ['الحلاق', b.barber],
-    ['الخدمات', b.service],
-    ['المدة', b.minutes + ' دقيقة'],
-    ['اليوم', b.day_label],
-    ['الساعة', b.start_label],
-    ...(b.price ? [['السعر', b.price + ' ج.م']] : []),
-    ['رقم الحجز', b.code]
+    [tr('الحلاق'), b.barber],
+    [tr('الخدمات'), b.service],
+    [tr('المدة'), b.minutes + ' ' + tr('دقيقة')],
+    [tr('اليوم'), b.day_label],
+    [tr('الساعة'), b.start_label],
+    ...(b.price ? [[tr('السعر'), b.price + ' ' + tr('ج.م')]] : []),
+    [tr('رقم الحجز'), b.code]
   ].forEach(function (r) {
     var d = el('div');
     d.appendChild(el('dt', '', r[0]));
@@ -794,6 +809,15 @@ function bind() {
 }
 
 function boot() {
+  syncLangArrays();
+  if (typeof initLang === 'function') initLang();
+  window.addEventListener('okaa:lang', function () {
+    syncLangArrays();
+    if (state.cfg) { renderBarbers(); renderServices(); renderDays(); }
+    if (state.slots && state.slots.length) renderSlots();
+    if (state.barber && state.services.length) renderSummary();
+    if (state.booking) showConfirmation(state.booking);
+  });
   bind();
   armReveal(Array.prototype.slice.call(document.querySelectorAll('#step-welcome > *')));
   updateStepper(0);
