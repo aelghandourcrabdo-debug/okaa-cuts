@@ -44,6 +44,41 @@
     <p class="welcome-sub">حلاقة بموعد. اختار الحلاق والوقت اللي يناسبك، واحجز في نص دقيقة.</p>
     <button class="btn btn-primary btn-block" id="btn-start" type="button">ابدأ الحجز</button>
     <p class="welcome-note">مفتوح يوميًا من ١ م لـ ١ ص</p>
+    <a class="link-quiet" id="link-cancel" href="#" role="button">عندك ميعاد وعايز تلغيه؟ إلغاء الحجز</a>
+  </section>
+
+  <!-- إلغاء حجز -->
+  <section class="step" id="step-cancel" hidden>
+    <h2 class="step-title">إلغاء حجز</h2>
+    <p class="step-sub">اكتب رقم الحجز والموبايل اللي حجزت بيه، وبس.</p>
+    <form class="form" id="cancel-form" novalidate>
+      <label class="field">
+        <span>رقم الحجز</span>
+        <input id="c-code" name="code" type="text" inputmode="text" autocomplete="off"
+               placeholder="OK-XXXXX" maxlength="20" required>
+      </label>
+      <label class="field">
+        <span>رقم الموبايل</span>
+        <input id="c-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel"
+               placeholder="01xxxxxxxxx" maxlength="20" required>
+      </label>
+      <p class="form-error" id="cancel-error" hidden></p>
+      <button class="btn btn-primary btn-block" id="btn-cancel-submit" type="submit">أكّد الإلغاء</button>
+      <button class="btn btn-ghost btn-block" id="btn-cancel-back" type="button">رجوع</button>
+    </form>
+  </section>
+
+  <!-- نتيجة الإلغاء -->
+  <section class="step" id="step-cancel-done" hidden>
+    <div class="done-card">
+      <div class="done-tick done-tick-muted">✓</div>
+      <h2 id="cd-title">تم إلغاء الحجز</h2>
+      <p class="done-lead" id="cd-lead"></p>
+      <dl class="done-list" id="cd-list"></dl>
+      <a class="btn btn-wa btn-block" id="cd-wa" href="#" target="_blank" rel="noopener">بلّغ الحلاق على واتساب</a>
+      <p class="hint" id="cd-hint"></p>
+      <button class="btn btn-ghost btn-block" id="cd-home" type="button">رجوع للبداية</button>
+    </div>
   </section>
 
   <!-- 1) الحلاق -->
@@ -97,7 +132,7 @@
   <section class="step" id="step-done" data-step="5" hidden>
     <div class="done-card">
       <div class="done-tick">✓</div>
-      <h2>اتحجز! ✅</h2>
+      <h2>اتحجز!</h2>
       <p class="done-lead" id="done-lead"></p>
       <dl class="done-list" id="done-list"></dl>
       <a class="btn btn-wa btn-block" id="btn-wa" href="#" target="_blank" rel="noopener">ابعت الحجز على واتساب</a>

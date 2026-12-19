@@ -171,6 +171,8 @@ function renderServices() {
     var side = el('span', 'card-side');
     if (s.price !== null && s.price !== undefined && Number(s.price) > 0) {
       side.appendChild(el('span', 'card-price', Number(s.price) + ' ج.م'));
+    } else {
+      side.appendChild(el('span', 'card-price card-price-tbd', 'السعر عند الحجز'));
     }
     btn.appendChild(main);
     btn.appendChild(side);
@@ -480,7 +482,100 @@ function showConfirmation(res) {
   $('#step-done').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+
+/* ---------------- إلغاء حجز ---------------- */
+
+function openCancel() {
+  hide('#step-welcome');
+  hide('#step-barber');
+  hide('#step-service');
+  hide('#step-time');
+  hide('#step-details');
+  hide('#step-done');
+  hide('#step-cancel-done');
+  $('#cancel-form').reset();
+  $('#cancel-error').hidden = true;
+  show('#step-cancel');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  setTimeout(function () { try { $('#c-code').focus(); } catch (e) {} }, 250);
+}
+
+function showCancelResult(res, already) {
+  var b = res.booking || {};
+  $('#cd-title').textContent = already ? 'الحجز ده ملغي بالفعل' : 'تم إلغاء الحجز';
+  $('#cd-lead').textContent = already
+    ? 'مفيش حاجة اتعملت، الحجز كان ملغي قبل كده. لو عايز ميعاد جديد احجز من الأول.'
+    : 'الميعاد رجع فاضي تاني، وأي حد يقدر يحجزه دلوقتي.';
+
+  var list = $('#cd-list');
+  list.innerHTML = '';
+  [
+    ['الحلاق', b.barber],
+    ['الخدمة', b.service],
+    ['اليوم', b.day_label],
+    ['الساعة', b.start_label],
+    ['رقم الحجز', b.code]
+  ].forEach(function (r) {
+    if (!r[1]) return;
+    var d = el('div');
+    d.appendChild(el('dt', '', r[0]));
+    d.appendChild(el('dd', '', r[1]));
+    list.appendChild(d);
+  });
+
+  var num = waNumber(res.whatsapp_number);
+  var wa = $('#cd-wa');
+  var hint = $('#cd-hint');
+  if (num && !already) {
+    wa.href = 'https://wa.me/' + num + '?text=' + encodeURIComponent(res.whatsapp_text || '');
+    wa.setAttribute('aria-disabled', 'false');
+    wa.hidden = false;
+    hint.textContent = 'واتساب هيفتح والرسالة مكتوبة — دوس إرسال عشان الحلاق يعرف.';
+  } else {
+    wa.href = '#';
+    wa.setAttribute('aria-disabled', 'true');
+    wa.hidden = already ? true : false;
+    hint.textContent = already ? '' : 'رقم واتساب الحلاق مش متسجل، فمش هينفع نبعتله.';
+  }
+
+  $('#step-cancel').hidden = true;
+  show('#step-cancel-done');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function submitCancel(ev) {
+  ev.preventDefault();
+  var code = ($('#c-code').value || '').trim();
+  var phone = ($('#c-phone').value || '').replace(/[^\d]/g, '');
+  var err = $('#cancel-error');
+  err.hidden = true;
+
+  if (code.length < 3) { err.textContent = 'اكتب رقم الحجز زي ما هو مكتوب في التأكيد'; err.hidden = false; return; }
+  if (phone.length < 8) { err.textContent = 'اكتب رقم الموبايل اللي حجزت بيه'; err.hidden = false; return; }
+
+  var btn = $('#btn-cancel-submit');
+  btn.disabled = true;
+  btn.textContent = 'بنلغي…';
+
+  api('cancel', { code: code, phone: phone }, 25000).then(function (res) {
+    btn.disabled = false;
+    btn.textContent = 'أكّد الإلغاء';
+    if (!res || res.ok !== true) {
+      err.textContent = (res && res.message) || 'مش عارفين نلغي الحجز، جرّب تاني.';
+      err.hidden = false;
+      return;
+    }
+    showCancelResult(res, res.code === 'already');
+  }).catch(function () {
+    btn.disabled = false;
+    btn.textContent = 'أكّد الإلغاء';
+    err.textContent = 'مفيش اتصال بالسيرفر، جرّب تاني.';
+    err.hidden = false;
+  });
+}
+
 /* ---------------- wiring ---------------- */
+
 
 function resetFlow() {
   state.barber = null;
@@ -506,6 +601,18 @@ function bind() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
   $('#form').addEventListener('submit', submitBooking);
+  $('#link-cancel').addEventListener('click', function (e) { e.preventDefault(); openCancel(); });
+  $('#cancel-form').addEventListener('submit', submitCancel);
+  $('#btn-cancel-back').addEventListener('click', function () {
+    hide('#step-cancel');
+    show('#step-welcome');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  $('#cd-home').addEventListener('click', function () {
+    hide('#step-cancel-done');
+    show('#step-welcome');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
   $('#btn-again').addEventListener('click', resetFlow);
   document.querySelectorAll('[data-close-sheet]').forEach(function (n) {
     n.addEventListener('click', closeSheet);

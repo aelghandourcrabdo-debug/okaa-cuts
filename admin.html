@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08070A">
+<meta name="robots" content="noindex, nofollow">
+<title>OKAA CUTS — لوحة التحكم</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin-body">
+<div class="bg" aria-hidden="true"></div>
+
+<header class="topbar">
+  <img class="topbar-mark" src="assets/logo-mark.png" alt="" width="36" height="36">
+  <div class="topbar-txt">
+    <strong>OKAA CUTS</strong>
+    <span>لوحة التحكم</span>
+  </div>
+  <button class="btn-logout" id="btn-logout" type="button" hidden>خروج</button>
+</header>
+
+<main class="admin-main">
+
+  <!-- تسجيل الدخول -->
+  <section class="step in" id="a-login">
+    <div class="login-card">
+      <img class="login-logo" src="icons/icon-192.png" alt="OKAA CUTS" width="96" height="96">
+      <h1 class="login-title">لوحة صاحب المحل</h1>
+      <p class="login-sub">اكتب الـ PIN بتاعك</p>
+      <form id="login-form" novalidate>
+        <input class="pin-input" id="pin" type="tel" inputmode="numeric" autocomplete="current-password"
+               placeholder="••••" maxlength="8" aria-label="PIN">
+        <p class="form-error" id="login-error" hidden></p>
+        <button class="btn btn-primary btn-block" id="btn-login" type="submit">دخول</button>
+      </form>
+      <p class="hint">الـ PIN بيظهر في دليل الاستخدام جوه شيت جوجل. تقدر تغيّره من تاب «الإعدادات».</p>
+    </div>
+  </section>
+
+  <!-- التطبيق -->
+  <section class="step" id="a-app" hidden>
+    <nav class="tabs" id="tabs" role="tablist">
+      <button class="tab on" data-tab="bookings" type="button" role="tab">الحجوزات</button>
+      <button class="tab" data-tab="services" type="button" role="tab">الخدمات</button>
+      <button class="tab" data-tab="shop" type="button" role="tab">المواعيد</button>
+      <button class="tab" data-tab="pin" type="button" role="tab">الإعدادات</button>
+    </nav>
+
+    <!-- الحجوزات -->
+    <div class="pane" id="pane-bookings">
+      <div class="pane-head">
+        <h2>الحجوزات</h2>
+        <button class="btn-mini" id="btn-refresh" type="button">تحديث</button>
+      </div>
+      <div class="seg" id="bookings-filter">
+        <button class="seg-btn on" data-f="upcoming" type="button">الجايّة</button>
+        <button class="seg-btn" data-f="today" type="button">النهاردة</button>
+        <button class="seg-btn" data-f="cancelled" type="button">الملغية</button>
+      </div>
+      <div id="bookings-list" class="bk-list"></div>
+    </div>
+
+    <!-- الخدمات -->
+    <div class="pane" id="pane-services" hidden>
+      <div class="pane-head">
+        <h2>الخدمات والأسعار</h2>
+        <button class="btn-mini" id="btn-add-service" type="button">+ خدمة</button>
+      </div>
+      <p class="pane-note">السعر الفاضي بيظهر للعميل «السعر عند الحجز». المدة بتحدد كام سلة بتتحجز.</p>
+      <div id="services-edit" class="svc-edit"></div>
+      <div class="sticky-save">
+        <button class="btn btn-primary btn-block" id="btn-save-services" type="button">حفظ الخدمات</button>
+        <p class="save-state" id="services-state"></p>
+      </div>
+    </div>
+
+    <!-- المواعيد -->
+    <div class="pane" id="pane-shop" hidden>
+      <div class="pane-head"><h2>المواعيد والحلاقين</h2></div>
+      <div class="fields">
+        <label class="field"><span>اسم المحل</span><input id="f-shop" type="text"></label>
+        <label class="field"><span>رقم واتساب المحل (اختياري)</span><input id="f-shop-wa" type="tel" inputmode="tel" placeholder="2010…"></label>
+        <div class="row2">
+          <label class="field"><span>وقت الفتح</span><input id="f-open" type="text" inputmode="numeric" placeholder="13:00"></label>
+          <label class="field"><span>وقت الإغلاق</span><input id="f-close" type="text" inputmode="numeric" placeholder="01:00"></label>
+        </div>
+        <div class="row2">
+          <label class="field"><span>مدة السلة (دقيقة)</span><input id="f-slot" type="tel" inputmode="numeric" placeholder="30"></label>
+          <label class="field"><span>عدد أيام الحجز</span><input id="f-days" type="tel" inputmode="numeric" placeholder="7"></label>
+        </div>
+      </div>
+      <h3 class="sub-h">الحلاقين</h3>
+      <p class="pane-note">سيب «من» و«إلى» فاضيين لو الحلاق شغال بمواعيد المحل.</p>
+      <div id="barbers-edit" class="svc-edit"></div>
+      <div class="sticky-save">
+        <button class="btn btn-primary btn-block" id="btn-save-shop" type="button">حفظ المواعيد</button>
+        <p class="save-state" id="shop-state"></p>
+      </div>
+    </div>
+
+    <!-- الإعدادات -->
+    <div class="pane" id="pane-pin" hidden>
+      <div class="pane-head"><h2>تغيير الـ PIN</h2></div>
+      <div class="fields">
+        <label class="field"><span>الـ PIN الحالي</span><input id="f-old-pin" type="tel" inputmode="numeric" maxlength="8"></label>
+        <label class="field"><span>الـ PIN الجديد (4 لـ 8 أرقام)</span><input id="f-new-pin" type="tel" inputmode="numeric" maxlength="8"></label>
+      </div>
+      <button class="btn btn-primary btn-block" id="btn-save-pin" type="button">تغيير الـ PIN</button>
+      <p class="save-state" id="pin-state"></p>
+      <p class="hint">أي تعديل بتحفظه هنا بيروح لشيت جوجل على طول، والعميل بيشوفه أول ما يفتح التطبيق.</p>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="admin.js"></script>
+</body>
+</html>

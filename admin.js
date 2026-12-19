@@ -1,0 +1,448 @@
+/* OKAA CUTS — لوحة التحكم */
+var API_URL = 'PASTE_APPS_SCRIPT_WEB_APP_URL_HERE';
+
+var TOKEN_KEY = 'okaa_admin_token';
+var state = {
+  token: sessionStorage.getItem(TOKEN_KEY) || '',
+  data: null,
+  services: [],
+  barbers: [],
+  filter: 'upcoming'
+};
+
+/* ---------- helpers ---------- */
+function $(s) { return document.querySelector(s); }
+function el(tag, cls, text) {
+  var n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = text;
+  return n;
+}
+function toast(msg) {
+  var t = $('#toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function () { t.hidden = true; }, 2600);
+}
+function esc(v) { return v === null || v === undefined ? '' : String(v); }
+
+function api(action, params, timeoutMs) {
+  return new Promise(function (resolve, reject) {
+    if (!API_URL || API_URL.indexOf('PASTE_') === 0) {
+      reject(new Error('no-api'));
+      return;
+    }
+    var cb = 'okaaCb' + Math.random().toString(36).slice(2);
+    var s = document.createElement('script');
+    var done = false;
+    var timer = setTimeout(function () { cleanup(); reject(new Error('timeout')); }, timeoutMs || 20000);
+    function cleanup() {
+      clearTimeout(timer);
+      try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+      if (s.parentNode) s.parentNode.removeChild(s);
+    }
+    window[cb] = function (data) { done = true; cleanup(); resolve(data); };
+    s.onerror = function () { if (!done) { cleanup(); reject(new Error('net')); } };
+    var q = ['action=' + encodeURIComponent(action), 'callback=' + cb];
+    Object.keys(params || {}).forEach(function (k) {
+      if (params[k] === undefined || params[k] === null) return;
+      q.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+    });
+    s.src = API_URL + (API_URL.indexOf('?') >= 0 ? '&' : '?') + q.join('&');
+    document.body.appendChild(s);
+  });
+}
+
+/* ---------- auth ---------- */
+function showApp() {
+  $('#a-login').hidden = true;
+  $('#a-app').hidden = false;
+  $('#btn-logout').hidden = false;
+  window.scrollTo(0, 0);
+}
+function showLogin() {
+  state.token = '';
+  sessionStorage.removeItem(TOKEN_KEY);
+  $('#a-app').hidden = true;
+  $('#btn-logout').hidden = true;
+  $('#a-login').hidden = false;
+  $('#pin').value = '';
+}
+
+function login(ev) {
+  ev.preventDefault();
+  var pin = ($('#pin').value || '').trim();
+  var err = $('#login-error');
+  err.hidden = true;
+  if (!/^\d{4,8}$/.test(pin)) { err.textContent = 'الـ PIN 4 لـ 8 أرقام'; err.hidden = false; return; }
+  var btn = $('#btn-login');
+  btn.disabled = true; btn.textContent = 'بندخل…';
+  api('adminLogin', { pin: pin }, 20000).then(function (res) {
+    btn.disabled = false; btn.textContent = 'دخول';
+    if (!res || !res.ok) {
+      err.textContent = (res && res.message) || 'مش عارفين ندخلك، جرّب تاني';
+      err.hidden = false;
+      return;
+    }
+    state.token = res.token;
+    sessionStorage.setItem(TOKEN_KEY, res.token);
+    applyData(res.data);
+    showApp();
+  }).catch(function () {
+    btn.disabled = false; btn.textContent = 'دخول';
+    err.textContent = 'مفيش اتصال بالسيرفر، جرّب تاني';
+    err.hidden = false;
+  });
+}
+
+function handleAuth(res) {
+  if (res && res.code === 'auth') { showLogin(); toast('الجلسة خلصت، اكتب الـ PIN تاني'); return true; }
+  return false;
+}
+
+/* ---------- data ---------- */
+function applyData(d) {
+  if (!d) return;
+  state.data = d;
+  state.services = (d.services || []).map(function (s) {
+    return { name: s.name, minutes: s.minutes, price: s.price, desc: s.desc, hidden: !!s.hidden };
+  });
+  state.barbers = (d.barbers || []).map(function (b) {
+    return { name: b.name, whatsapp: b.whatsapp, open: b.open || '', close: b.close || '' };
+  });
+  renderBookings();
+  renderServices();
+  renderShop();
+}
+
+function loadData() {
+  return api('adminData', { token: state.token }, 20000).then(function (res) {
+    if (handleAuth(res)) return;
+    if (!res || !res.ok) { toast((res && res.message) || 'مش عارفين نجيب البيانات'); return; }
+    applyData(res.data);
+  }).catch(function () { toast('مفيش اتصال بالسيرفر'); });
+}
+
+/* ---------- الحجوزات ---------- */
+function renderBookings() {
+  var box = $('#bookings-list');
+  box.innerHTML = '';
+  var all = (state.data && state.data.bookings) || [];
+  var today = state.data ? state.data.today : '';
+  var list = all.filter(function (b) {
+    if (state.filter === 'today') return b.date === today && b.status !== 'ملغي';
+    if (state.filter === 'cancelled') return b.status === 'ملغي';
+    return b.date >= today && b.status !== 'ملغي';
+  });
+  if (!list.length) {
+    box.appendChild(el('p', 'empty', 'مفيش حجوزات هنا'));
+    return;
+  }
+  list.forEach(function (b) {
+    var card = el('div', 'bk' + (b.status === 'ملغي' ? ' cancelled' : ''));
+    var top = el('div', 'bk-top');
+    top.appendChild(el('span', 'bk-time', esc(b.start_label)));
+    top.appendChild(el('span', 'bk-day', esc(b.day_label)));
+    var tag = el('span', 'bk-tag' + (b.status === 'ملغي' ? ' off' : ''), esc(b.status));
+    top.appendChild(tag);
+    card.appendChild(top);
+    card.appendChild(el('p', 'bk-name', esc(b.name)));
+    var meta = el('p', 'bk-meta');
+    meta.innerHTML = '';
+    meta.appendChild(document.createTextNode(esc(b.barber) + ' — ' + esc(b.service) + ' (' + esc(b.minutes) + ' د)'));
+    meta.appendChild(document.createElement('br'));
+    var wa = el('a', '', esc(b.phone));
+    wa.href = 'tel:' + esc(b.phone);
+    meta.appendChild(wa);
+    meta.appendChild(document.createTextNode(' · كود ' + esc(b.code)));
+    card.appendChild(meta);
+    if (b.status !== 'ملغي') {
+      var actions = el('div', 'bk-actions');
+      var cancelBtn = el('button', 'btn-mini', 'إلغاء الحجز');
+      cancelBtn.type = 'button';
+      cancelBtn.addEventListener('click', function () { cancelBooking(b.code, cancelBtn); });
+      actions.appendChild(cancelBtn);
+      card.appendChild(actions);
+    }
+    box.appendChild(card);
+  });
+}
+
+function cancelBooking(code, btn) {
+  if (!confirm('تلغي الحجز ' + code + '؟ الميعاد هيرجع فاضي للناس.')) return;
+  btn.disabled = true;
+  btn.textContent = 'بنلغي…';
+  api('adminCancel', { token: state.token, code: code }, 20000).then(function (res) {
+    if (handleAuth(res)) return;
+    if (!res || !res.ok) { toast((res && res.message) || 'مش عارفين نلغي'); btn.disabled = false; btn.textContent = 'إلغاء الحجز'; return; }
+    toast(res.message || 'اتلغى');
+    applyData(res.data);
+  }).catch(function () { toast('مفيش اتصال'); btn.disabled = false; btn.textContent = 'إلغاء الحجز'; });
+}
+
+/* ---------- الخدمات ---------- */
+function renderServices() {
+  var box = $('#services-edit');
+  box.innerHTML = '';
+  state.services.forEach(function (s, i) {
+    var card = el('div', 'svc' + (s.hidden ? ' off' : ''));
+
+    var head = el('div', 'svc-head');
+    head.appendChild(el('span', 'svc-idx', String(i + 1)));
+    var name = el('input');
+    name.type = 'text';
+    name.value = s.name;
+    name.placeholder = 'اسم الخدمة';
+    name.addEventListener('input', function () { s.name = name.value; });
+    head.appendChild(name);
+    card.appendChild(head);
+
+    var row = el('div', 'row2');
+    var fMin = el('label', 'field');
+    fMin.appendChild(el('span', '', 'المدة (دقيقة)'));
+    var min = el('input');
+    min.type = 'tel'; min.inputMode = 'numeric'; min.value = s.minutes;
+    min.addEventListener('input', function () { s.minutes = Number(min.value.replace(/[^\d]/g, '')) || 0; });
+    fMin.appendChild(min);
+    row.appendChild(fMin);
+
+    var fPrice = el('label', 'field');
+    fPrice.appendChild(el('span', '', 'السعر (جنيه)'));
+    var price = el('input');
+    price.type = 'tel'; price.inputMode = 'numeric';
+    price.value = (s.price === null || s.price === undefined) ? '' : s.price;
+    price.placeholder = 'فاضي = عند الحجز';
+    price.addEventListener('input', function () {
+      var v = price.value.replace(/[^\d]/g, '');
+      s.price = v === '' ? null : Number(v);
+    });
+    fPrice.appendChild(price);
+    row.appendChild(fPrice);
+    card.appendChild(row);
+
+    var fDesc = el('label', 'field');
+    fDesc.appendChild(el('span', '', 'الوصف (بيظهر للعميل)'));
+    var desc = el('textarea');
+    desc.value = s.desc || '';
+    desc.placeholder = 'اختياري — سيبها فاضية لو مش عايز وصف';
+    desc.addEventListener('input', function () { s.desc = desc.value; });
+    fDesc.appendChild(desc);
+    card.appendChild(fDesc);
+
+    var foot = el('div', 'svc-foot');
+    var up = el('button', 'btn-mini', '▲');
+    up.type = 'button';
+    up.title = 'اطلع';
+    up.addEventListener('click', function () { move(i, -1); });
+    var down = el('button', 'btn-mini', '▼');
+    down.type = 'button';
+    down.title = 'انزل';
+    down.addEventListener('click', function () { move(i, 1); });
+    var del = el('button', 'btn-mini', 'مسح');
+    del.type = 'button';
+    del.addEventListener('click', function () {
+      if (!confirm('تمسح «' + s.name + '» من المنيو؟')) return;
+      state.services.splice(i, 1);
+      renderServices();
+    });
+    var lbl = el('label', 'toggle');
+    var chk = el('input');
+    chk.type = 'checkbox';
+    chk.checked = !s.hidden;
+    chk.addEventListener('change', function () { s.hidden = !chk.checked; card.classList.toggle('off', s.hidden); });
+    lbl.appendChild(chk);
+    lbl.appendChild(document.createTextNode('ظاهر للعميل'));
+
+    foot.appendChild(up);
+    foot.appendChild(down);
+    foot.appendChild(del);
+    var sp = el('span', 'spacer');
+    foot.appendChild(sp);
+    foot.appendChild(lbl);
+    card.appendChild(foot);
+
+    box.appendChild(card);
+  });
+}
+
+function move(i, dir) {
+  var j = i + dir;
+  if (j < 0 || j >= state.services.length) return;
+  var t = state.services[i];
+  state.services[i] = state.services[j];
+  state.services[j] = t;
+  renderServices();
+}
+
+function saveServices() {
+  var btn = $('#btn-save-services');
+  var out = $('#services-state');
+  out.className = 'save-state';
+  out.textContent = '';
+  for (var i = 0; i < state.services.length; i++) {
+    var s = state.services[i];
+    if (!String(s.name || '').trim()) { out.className = 'save-state err'; out.textContent = 'فيه خدمة من غير اسم'; return; }
+    if (!(Number(s.minutes) > 0)) { out.className = 'save-state err'; out.textContent = 'مدة «' + s.name + '» لازم تكون أكبر من صفر'; return; }
+  }
+  btn.disabled = true; btn.textContent = 'بنحفظ…';
+  api('adminSaveServices', { token: state.token, services: JSON.stringify(state.services) }, 25000).then(function (res) {
+    btn.disabled = false; btn.textContent = 'حفظ الخدمات';
+    if (handleAuth(res)) return;
+    if (!res || !res.ok) { out.className = 'save-state err'; out.textContent = (res && res.message) || 'مش عارفين نحفظ'; return; }
+    applyData(res.data);
+    out.textContent = 'اتحفظ ✓ العميل هيشوفه أول ما يفتح التطبيق';
+  }).catch(function () {
+    btn.disabled = false; btn.textContent = 'حفظ الخدمات';
+    out.className = 'save-state err'; out.textContent = 'مفيش اتصال بالسيرفر';
+  });
+}
+
+/* ---------- المواعيد ---------- */
+function renderShop() {
+  var d = state.data;
+  if (!d) return;
+  $('#f-shop').value = d.shop || '';
+  $('#f-shop-wa').value = d.shop_whatsapp || '';
+  $('#f-open').value = d.open || '';
+  $('#f-close').value = d.close || '';
+  $('#f-slot').value = d.slot_minutes || '';
+  $('#f-days').value = d.days_ahead || '';
+
+  var box = $('#barbers-edit');
+  box.innerHTML = '';
+  state.barbers.forEach(function (b, i) {
+    var card = el('div', 'svc');
+    var head = el('div', 'svc-head');
+    head.appendChild(el('span', 'svc-idx', String(i + 1)));
+    var name = el('input');
+    name.type = 'text'; name.value = b.name; name.placeholder = 'اسم الحلاق';
+    name.addEventListener('input', function () { b.name = name.value; });
+    head.appendChild(name);
+    card.appendChild(head);
+
+    var fWa = el('label', 'field');
+    fWa.appendChild(el('span', '', 'رقم واتساب (دولي من غير +)'));
+    var wa = el('input');
+    wa.type = 'tel'; wa.inputMode = 'tel'; wa.value = b.whatsapp || ''; wa.placeholder = '201557247177';
+    wa.addEventListener('input', function () { b.whatsapp = wa.value.replace(/[^\d]/g, ''); });
+    fWa.appendChild(wa);
+    card.appendChild(fWa);
+
+    var row = el('div', 'row2');
+    var fO = el('label', 'field');
+    fO.appendChild(el('span', '', 'من (اختياري)'));
+    var op = el('input');
+    op.type = 'text'; op.inputMode = 'numeric'; op.value = b.open || ''; op.placeholder = '13:00';
+    op.addEventListener('input', function () { b.open = op.value; });
+    fO.appendChild(op);
+    row.appendChild(fO);
+
+    var fC = el('label', 'field');
+    fC.appendChild(el('span', '', 'إلى (اختياري)'));
+    var cl = el('input');
+    cl.type = 'text'; cl.inputMode = 'numeric'; cl.value = b.close || ''; cl.placeholder = '01:00';
+    cl.addEventListener('input', function () { b.close = cl.value; });
+    fC.appendChild(cl);
+    row.appendChild(fC);
+    card.appendChild(row);
+
+    box.appendChild(card);
+  });
+}
+
+function saveShop() {
+  var btn = $('#btn-save-shop');
+  var out = $('#shop-state');
+  out.className = 'save-state';
+  out.textContent = '';
+  var payload = {
+    token: state.token,
+    shop: $('#f-shop').value,
+    shop_whatsapp: $('#f-shop-wa').value,
+    open: $('#f-open').value,
+    close: $('#f-close').value,
+    slot_minutes: $('#f-slot').value,
+    days_ahead: $('#f-days').value,
+    barbers: JSON.stringify(state.barbers)
+  };
+  btn.disabled = true; btn.textContent = 'بنحفظ…';
+  api('adminSaveShop', payload, 25000).then(function (res) {
+    btn.disabled = false; btn.textContent = 'حفظ المواعيد';
+    if (handleAuth(res)) return;
+    if (!res || !res.ok) { out.className = 'save-state err'; out.textContent = (res && res.message) || 'مش عارفين نحفظ'; return; }
+    applyData(res.data);
+    out.textContent = 'اتحفظ ✓';
+  }).catch(function () {
+    btn.disabled = false; btn.textContent = 'حفظ المواعيد';
+    out.className = 'save-state err'; out.textContent = 'مفيش اتصال بالسيرفر';
+  });
+}
+
+/* ---------- PIN ---------- */
+function savePin() {
+  var out = $('#pin-state');
+  out.className = 'save-state';
+  out.textContent = '';
+  var oldPin = $('#f-old-pin').value.trim();
+  var newPin = $('#f-new-pin').value.trim();
+  if (!/^\d{4,8}$/.test(newPin)) { out.className = 'save-state err'; out.textContent = 'الـ PIN الجديد 4 لـ 8 أرقام'; return; }
+  var btn = $('#btn-save-pin');
+  btn.disabled = true; btn.textContent = 'بنغيّر…';
+  api('adminChangePin', { token: state.token, old_pin: oldPin, new_pin: newPin }, 20000).then(function (res) {
+    btn.disabled = false; btn.textContent = 'تغيير الـ PIN';
+    if (handleAuth(res)) return;
+    if (!res || !res.ok) { out.className = 'save-state err'; out.textContent = (res && res.message) || 'مش عارفين نغيّر'; return; }
+    $('#f-old-pin').value = '';
+    $('#f-new-pin').value = '';
+    out.textContent = 'اتغير ✓ استخدمه المرة الجاية';
+  }).catch(function () {
+    btn.disabled = false; btn.textContent = 'تغيير الـ PIN';
+    out.className = 'save-state err'; out.textContent = 'مفيش اتصال بالسيرفر';
+  });
+}
+
+/* ---------- wiring ---------- */
+function bind() {
+  $('#login-form').addEventListener('submit', login);
+  $('#btn-logout').addEventListener('click', showLogin);
+  $('#btn-refresh').addEventListener('click', function () { loadData(); toast('بنحدّث…'); });
+  $('#btn-add-service').addEventListener('click', function () {
+    state.services.push({ name: '', minutes: 30, price: null, desc: '', hidden: false });
+    renderServices();
+    var box = $('#services-edit');
+    var last = box.lastElementChild;
+    if (last) { var inp = last.querySelector('input'); if (inp) inp.focus(); }
+  });
+  $('#btn-save-services').addEventListener('click', saveServices);
+  $('#btn-save-shop').addEventListener('click', saveShop);
+  $('#btn-save-pin').addEventListener('click', savePin);
+
+  $('#tabs').addEventListener('click', function (e) {
+    var t = e.target.closest('.tab');
+    if (!t) return;
+    document.querySelectorAll('.tab').forEach(function (x) { x.classList.toggle('on', x === t); });
+    var name = t.getAttribute('data-tab');
+    $('#pane-bookings').hidden = name !== 'bookings';
+    $('#pane-services').hidden = name !== 'services';
+    $('#pane-shop').hidden = name !== 'shop';
+    $('#pane-pin').hidden = name !== 'pin';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  $('#bookings-filter').addEventListener('click', function (e) {
+    var b = e.target.closest('.seg-btn');
+    if (!b) return;
+    document.querySelectorAll('.seg-btn').forEach(function (x) { x.classList.toggle('on', x === b); });
+    state.filter = b.getAttribute('data-f');
+    renderBookings();
+  });
+}
+
+bind();
+if (state.token) {
+  api('adminData', { token: state.token }, 20000).then(function (res) {
+    if (res && res.ok) { applyData(res.data); showApp(); }
+    else { showLogin(); }
+  }).catch(function () { showLogin(); });
+}
