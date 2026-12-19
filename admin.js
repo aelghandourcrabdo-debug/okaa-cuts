@@ -7,6 +7,8 @@ var state = {
   data: null,
   services: [],
   barbers: [],
+  closedDays: [],
+  timeOff: [],
   filter: 'upcoming'
 };
 
@@ -89,11 +91,29 @@ function login(ev) {
     sessionStorage.setItem(TOKEN_KEY, res.token);
     applyData(res.data);
     showApp();
+    if (res.must_change_pin) {
+      openTab('pin');
+      var st = $('#pin-state');
+      st.className = 'save-state err';
+      st.textContent = 'لازم تغيّر الـ PIN الأول: ' + (res.pin_note || '٦ أرقام على الأقل') + ' — اكتبه تحت واحفظ';
+    }
   }).catch(function () {
     btn.disabled = false; btn.textContent = 'دخول';
     err.textContent = 'مفيش اتصال بالسيرفر، جرّب تاني';
     err.hidden = false;
   });
+}
+
+function openTab(name) {
+  var t = document.querySelector('.tab[data-tab="' + name + '"]');
+  if (!t) return;
+  document.querySelectorAll('.tab').forEach(function (x) { x.classList.toggle('on', x === t); });
+  $('#pane-bookings').hidden = name !== 'bookings';
+  $('#pane-services').hidden = name !== 'services';
+  $('#pane-shop').hidden = name !== 'shop';
+  $('#pane-timeoff').hidden = name !== 'timeoff';
+  $('#pane-pin').hidden = name !== 'pin';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function handleAuth(res) {
@@ -111,9 +131,13 @@ function applyData(d) {
   state.barbers = (d.barbers || []).map(function (b) {
     return { name: b.name, whatsapp: b.whatsapp, open: b.open || '', close: b.close || '' };
   });
+  state.closedDays = (d.closed_days || []).slice();
+  state.timeOff = (d.time_off || []).slice();
   renderBookings();
   renderServices();
   renderShop();
+  renderClosedDays();
+  renderTimeOff();
 }
 
 function loadData() {
@@ -364,6 +388,7 @@ function saveShop() {
     close: $('#f-close').value,
     slot_minutes: $('#f-slot').value,
     days_ahead: $('#f-days').value,
+    closed_days: state.closedDays.join(','),
     barbers: JSON.stringify(state.barbers)
   };
   btn.disabled = true; btn.textContent = 'بنحفظ…';
@@ -379,6 +404,105 @@ function saveShop() {
   });
 }
 
+/* ---------- أيام الإغلاق ---------- */
+var DAY_NAMES = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+function renderClosedDays() {
+  var box = $('#closed-days');
+  if (!box) return;
+  box.innerHTML = '';
+  for (var i = 0; i < 7; i++) {
+    (function (day) {
+      var lbl = el('label', 'day-chip' + (state.closedDays.indexOf(day) >= 0 ? ' on' : ''));
+      var chk = el('input');
+      chk.type = 'checkbox';
+      chk.checked = state.closedDays.indexOf(day) >= 0;
+      chk.addEventListener('change', function () {
+        var at = state.closedDays.indexOf(day);
+        if (chk.checked && at < 0) state.closedDays.push(day);
+        if (!chk.checked && at >= 0) state.closedDays.splice(at, 1);
+        lbl.classList.toggle('on', chk.checked);
+      });
+      lbl.appendChild(chk);
+      lbl.appendChild(document.createTextNode(DAY_NAMES[day]));
+      box.appendChild(lbl);
+    })(i);
+  }
+}
+
+/* ---------- الإجازات ---------- */
+function renderTimeOff() {
+  var box = $('#to-list');
+  if (!box) return;
+  box.innerHTML = '';
+  var list = state.timeOff || [];
+  if (!list.length) { box.appendChild(el('p', 'empty', 'مفيش إجازات مسجلة')); }
+  list.forEach(function (t) {
+    var card = el('div', 'bk to-row');
+    var top = el('div', 'bk-top');
+    top.appendChild(el('span', 'bk-time', t.from + ' — ' + t.to));
+    top.appendChild(el('span', 'bk-day', t.day_label + ' ' + t.date));
+    card.appendChild(top);
+    card.appendChild(el('p', 'bk-name', t.barber + (t.note ? ' — ' + t.note : '')));
+    card.appendChild(el('p', 'bk-meta', 'كود ' + t.id));
+    var actions = el('div', 'bk-actions');
+    var del = el('button', 'btn-mini', 'شيل الإجازة');
+    del.type = 'button';
+    del.addEventListener('click', function () { deleteTimeOff(t.id, del); });
+    actions.appendChild(del);
+    card.appendChild(actions);
+    box.appendChild(card);
+  });
+
+  var sel = $('#to-barber');
+  if (sel && sel.options.length !== state.barbers.length) {
+    sel.innerHTML = '';
+    state.barbers.forEach(function (b) { sel.appendChild(new Option(b.name, b.name)); });
+  }
+}
+
+function addTimeOff() {
+  var out = $('#to-state');
+  out.className = 'save-state';
+  out.textContent = '';
+  var payload = {
+    token: state.token,
+    barber: $('#to-barber').value,
+    date: $('#to-date').value,
+    from: $('#to-from').value.trim(),
+    to: $('#to-to').value.trim(),
+    note: $('#to-note').value.trim()
+  };
+  if (!payload.date) { out.className = 'save-state err'; out.textContent = 'اختار التاريخ'; return; }
+  if (!/^\d{1,2}:\d{2}$/.test(payload.from) || !/^\d{1,2}:\d{2}$/.test(payload.to)) {
+    out.className = 'save-state err'; out.textContent = 'اكتب الساعة بصيغة 14:00'; return;
+  }
+  var btn = $('#btn-add-to');
+  btn.disabled = true; btn.textContent = 'بنضيف…';
+  api('adminAddTimeOff', payload, 25000).then(function (res) {
+    btn.disabled = false; btn.textContent = 'أضف الإجازة';
+    if (handleAuth(res)) return;
+    if (!res || !res.ok) { out.className = 'save-state err'; out.textContent = (res && res.message) || 'مش عارفين نضيف'; return; }
+    applyData(res.data);
+    $('#to-note').value = '';
+    out.textContent = 'اتسجلت ✓ اختفت من العميل على طول';
+  }).catch(function () {
+    btn.disabled = false; btn.textContent = 'أضف الإجازة';
+    out.className = 'save-state err'; out.textContent = 'مفيش اتصال بالسيرفر';
+  });
+}
+
+function deleteTimeOff(id, btn) {
+  if (!confirm('تشيل الإجازة ' + id + '؟ الساعة هترجع تظهر للعميل.')) return;
+  btn.disabled = true; btn.textContent = 'بنشيل…';
+  api('adminDeleteTimeOff', { token: state.token, id: id }, 25000).then(function (res) {
+    if (handleAuth(res)) return;
+    if (!res || !res.ok) { toast((res && res.message) || 'مش عارفين نشيل'); btn.disabled = false; btn.textContent = 'شيل الإجازة'; return; }
+    toast(res.message || 'اتشالت');
+    applyData(res.data);
+  }).catch(function () { toast('مفيش اتصال'); btn.disabled = false; btn.textContent = 'شيل الإجازة'; });
+}
+
 /* ---------- PIN ---------- */
 function savePin() {
   var out = $('#pin-state');
@@ -386,7 +510,7 @@ function savePin() {
   out.textContent = '';
   var oldPin = $('#f-old-pin').value.trim();
   var newPin = $('#f-new-pin').value.trim();
-  if (!/^\d{4,8}$/.test(newPin)) { out.className = 'save-state err'; out.textContent = 'الـ PIN الجديد 4 لـ 8 أرقام'; return; }
+  if (!/^\d{6,8}$/.test(newPin)) { out.className = 'save-state err'; out.textContent = 'الـ PIN الجديد ٦ لـ ٨ أرقام'; return; }
   var btn = $('#btn-save-pin');
   btn.disabled = true; btn.textContent = 'بنغيّر…';
   api('adminChangePin', { token: state.token, old_pin: oldPin, new_pin: newPin }, 20000).then(function (res) {
@@ -417,6 +541,7 @@ function bind() {
   $('#btn-save-services').addEventListener('click', saveServices);
   $('#btn-save-shop').addEventListener('click', saveShop);
   $('#btn-save-pin').addEventListener('click', savePin);
+  $('#btn-add-to').addEventListener('click', addTimeOff);
 
   $('#tabs').addEventListener('click', function (e) {
     var t = e.target.closest('.tab');
@@ -426,6 +551,7 @@ function bind() {
     $('#pane-bookings').hidden = name !== 'bookings';
     $('#pane-services').hidden = name !== 'services';
     $('#pane-shop').hidden = name !== 'shop';
+    $('#pane-timeoff').hidden = name !== 'timeoff';
     $('#pane-pin').hidden = name !== 'pin';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
