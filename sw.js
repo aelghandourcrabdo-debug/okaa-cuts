@@ -2,12 +2,15 @@
    بيخزن قشرة التطبيق عشان يفتح من الشاشة الرئيسية حتى لو النت ضعيف.
    طلبات السيرفر (Apps Script) مش بتتعرض له هنا، بتفضل على الشبكة. */
 
-const CACHE = 'okaa-v1';
+const CACHE = 'okaa-v2';
 const SHELL = [
   './',
   'index.html',
   'styles.css',
   'app.js',
+  'admin.html',
+  'admin.css',
+  'admin.js',
   'manifest.webmanifest',
   'assets/bg-emblem.jpg',
   'icons/icon-192.png',
@@ -37,19 +40,32 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // الـ API على script.google.com
 
-  // stale-while-revalidate للقشرة
+  // الصور والأيقونات: من الكاش الأول (بتتغيرش كتير)
+  const isImage = /\.(png|jpe?g|webp|svg|ico)$/i.test(url.pathname);
+
+  if (isImage) {
+    e.respondWith(
+      caches.match(req).then((cached) => cached || fetch(req).then((res) => {
+        if (res && res.status === 200) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
+        return res;
+      }).catch(() => cached))
+    );
+    return;
+  }
+
+  // الصفحات والستايل والسكريبت: من الشبكة الأول، والكاش لو النت قطع
   e.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req)
-        .then((res) => {
-          if (res && res.status === 200 && res.type === 'basic') {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+    fetch(req)
+      .then((res) => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(req).then((cached) => cached || caches.match('index.html')))
   );
 });
