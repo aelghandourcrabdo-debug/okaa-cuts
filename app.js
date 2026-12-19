@@ -253,6 +253,16 @@ function selPrice() {
   }
   return sum > 0 ? sum : null;
 }
+/* اسم الحلاق بالإنجليزي لو الإنجليزي مفعّل — السيرفر بيرجّع العربي */
+function barberNameAny(arName) {
+  if (!okEn() || !state.cfg || !state.cfg.barbers) return arName;
+  for (var i = 0; i < state.cfg.barbers.length; i++) {
+    var b = state.cfg.barbers[i];
+    if (b.name === arName && b.name_en) return b.name_en;
+  }
+  return arName;
+}
+
 function selLabel() {
   return state.services.map(function (x) { return nameByLang(x.name, x.name_en); }).join(' + ');
 }
@@ -619,7 +629,7 @@ function showConfirmation(res) {
   var list = $('#done-list');
   list.innerHTML = '';
   [
-    [tr('الحلاق'), b.barber],
+    [tr('الحلاق'), barberNameAny(b.barber)],
     [tr('الخدمات'), b.service],
     [tr('المدة'), b.minutes + ' ' + tr('دقيقة')],
     [tr('اليوم'), b.day_label],
@@ -674,19 +684,19 @@ function openCancel() {
 
 function showCancelResult(res, already) {
   var b = res.booking || {};
-  $('#cd-title').textContent = already ? 'الحجز ده ملغي بالفعل' : 'تم إلغاء الحجز';
-  $('#cd-lead').textContent = already
+  $('#cd-title').textContent = tr(already ? 'الحجز ده ملغي بالفعل' : 'تم إلغاء الحجز');
+  $('#cd-lead').textContent = tr(already
     ? 'مفيش حاجة اتعملت، الحجز كان ملغي قبل كده. لو عايز ميعاد جديد احجز من الأول.'
-    : 'الميعاد رجع فاضي تاني، وأي حد يقدر يحجزه دلوقتي.';
+    : 'الميعاد رجع فاضي تاني، وأي حد يقدر يحجزه دلوقتي.');
 
   var list = $('#cd-list');
   list.innerHTML = '';
   [
-    ['الحلاق', b.barber],
-    ['الخدمة', b.service],
-    ['اليوم', b.day_label],
-    ['الساعة', b.start_label],
-    ['رقم الحجز', b.code]
+    [tr('الحلاق'), barberNameAny(b.barber)],
+    [tr('الخدمة'), b.service],
+    [tr('اليوم'), b.day_label],
+    [tr('الساعة'), b.start_label],
+    [tr('رقم الحجز'), b.code]
   ].forEach(function (r) {
     if (!r[1]) return;
     var d = el('div');
