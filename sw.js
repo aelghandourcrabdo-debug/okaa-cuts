@@ -57,8 +57,9 @@ self.addEventListener('fetch', (e) => {
   }
 
   // الصفحات والستايل والسكريبت: من الشبكة الأول، والكاش لو النت قطع
+  // cache:'reload' عشان نتخطى كاش المتصفح نفسه (GitHub Pages بيخزن ١٠ دقايق)
   e.respondWith(
-    fetch(req)
+    fetch(new Request(req.url, { cache: 'reload', credentials: 'same-origin' }))
       .then((res) => {
         if (res && res.status === 200 && res.type === 'basic') {
           const copy = res.clone();
