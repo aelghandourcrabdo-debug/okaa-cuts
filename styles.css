@@ -381,20 +381,26 @@ main{max-width:560px;margin:0 auto;padding:var(--s5) var(--s4) var(--s2)}
 
 /* ---------- فوتر المحل ---------- */
 .shop-footer{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:var(--s3);
   margin:var(--s8) auto 0;padding:var(--s5) var(--s4) calc(var(--s6) + env(safe-area-inset-bottom));
-  max-width:560px;text-align:center;
+  max-width:560px;width:100%;text-align:center;
   border-top:1px solid rgba(244,241,234,.12);
 }
-.foot-call{
-  display:inline-flex;align-items:center;gap:var(--s2);text-decoration:none;
-  color:var(--gold-l);font-size:var(--t-lg);font-weight:800;
-  padding:var(--s3) var(--s4);border-radius:var(--r-md);
-  background:rgba(212,175,55,.1);border:1px solid rgba(212,175,55,.32);
-  min-height:48px;
+.shop-footer a{text-decoration:none}
+.shop-footer a.foot-call{
+  display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);
+  color:var(--gold-l);font-size:var(--t-lg);font-weight:800;line-height:1;
+  padding:var(--s3) var(--s5);border-radius:var(--r-pill);
+  background:rgba(212,175,55,.1);border:1px solid rgba(212,175,55,.35);
+  min-height:48px;white-space:nowrap;
 }
-.foot-call:active{background:rgba(212,175,55,.2)}
-.foot-ico{font-size:var(--t-lg)}
+.shop-footer a.foot-call:active{background:rgba(212,175,55,.22)}
+.foot-ico{font-size:var(--t-lg);line-height:1}
 .foot-num{letter-spacing:.02em}
-.foot-addr{display:inline-block;margin:var(--s3) 0 0;font-size:var(--t-sm);color:rgba(244,241,234,.72);
-  text-decoration:underline;text-underline-offset:3px;padding:var(--s2)}
-.foot-addr:active{color:var(--gold-l)}
+.shop-footer a.foot-addr{
+  display:block;max-width:100%;margin:0;
+  color:rgba(212,175,55,.88);font-size:var(--t-sm);line-height:1.55;
+  text-decoration:underline;text-underline-offset:3px;padding:var(--s2);
+}
+.shop-footer a.foot-addr:active{color:var(--gold-l)}
