@@ -9,7 +9,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="admin.css?v=4">
 </head>
 <body class="admin-body">
 <div class="bg" aria-hidden="true"></div>
@@ -47,6 +47,7 @@
       <button class="tab on" data-tab="bookings" type="button" role="tab">الحجوزات</button>
       <button class="tab" data-tab="services" type="button" role="tab">الخدمات</button>
       <button class="tab" data-tab="shop" type="button" role="tab">المواعيد</button>
+      <button class="tab" data-tab="timeoff" type="button" role="tab">إجازات</button>
       <button class="tab" data-tab="pin" type="button" role="tab">الإعدادات</button>
     </nav>
 
@@ -93,6 +94,10 @@
           <label class="field"><span>عدد أيام الحجز</span><input id="f-days" type="tel" inputmode="numeric" placeholder="7"></label>
         </div>
       </div>
+      <h3 class="sub-h">أيام الإغلاق</h3>
+      <p class="pane-note">أي يوم عليه علامة = المحل مقفول فيه. العميل مش هيشوف مواعيد فيه، والسيرفر بيرفض أي حجز فيه.</p>
+      <div class="days-edit" id="closed-days"></div>
+
       <h3 class="sub-h">الحلاقين</h3>
       <p class="pane-note">سيب «من» و«إلى» فاضيين لو الحلاق شغال بمواعيد المحل.</p>
       <div id="barbers-edit" class="svc-edit"></div>
@@ -100,6 +105,25 @@
         <button class="btn btn-primary btn-block" id="btn-save-shop" type="button">حفظ المواعيد</button>
         <p class="save-state" id="shop-state"></p>
       </div>
+    </div>
+
+    <!-- الإجازات -->
+    <div class="pane" id="pane-timeoff" hidden>
+      <div class="pane-head"><h2>إيقاف ساعات (إجازة)</h2></div>
+      <p class="pane-note">اقفل ساعة أو أكتر لحلاق معيّن في يوم معيّن. الساعة بتختفي من العميل للحلاق ده بس، والسيرفر بيرفض الحجز فيها.</p>
+      <div class="fields">
+        <label class="field"><span>الحلاق</span><select id="to-barber"></select></label>
+        <label class="field"><span>التاريخ</span><input id="to-date" type="date"></label>
+        <div class="row2">
+          <label class="field"><span>من</span><input id="to-from" type="text" inputmode="numeric" placeholder="14:00"></label>
+          <label class="field"><span>إلى</span><input id="to-to" type="text" inputmode="numeric" placeholder="15:00"></label>
+        </div>
+        <label class="field"><span>ملاحظة (اختياري)</span><input id="to-note" type="text" placeholder="غدا / مشوار"></label>
+      </div>
+      <button class="btn btn-primary btn-block" id="btn-add-to" type="button">أضف الإجازة</button>
+      <p class="save-state" id="to-state"></p>
+      <h3 class="sub-h">الإجازات المسجلة</h3>
+      <div id="to-list" class="bk-list"></div>
     </div>
 
     <!-- الإعدادات -->
@@ -118,6 +142,6 @@
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="admin.js"></script>
+<script src="admin.js?v=4"></script>
 </body>
 </html>
