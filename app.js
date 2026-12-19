@@ -2,7 +2,7 @@
    كل حاجة بتتكلم مع Apps Script Web App عن طريق JSONP
    (Apps Script مابيبعتش CORS headers، فالـ JSONP هو الطريق اللي بيشتغل من صفحة static). */
 
-const API_URL = 'PASTE_APPS_SCRIPT_WEB_APP_URL_HERE';
+var API_URL = 'https://script.google.com/macros/s/AKfycbwIGM5z0I7k_4EK8jiBJZABQarvT78UxC6f3L0Z5PYCMQb2hOESXvtg0YONk2QahTtL/exec';
 
 const CFG_KEY = 'okaa.config.v1';
 

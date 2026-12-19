@@ -1,5 +1,5 @@
 /* OKAA CUTS — لوحة التحكم */
-var API_URL = 'PASTE_APPS_SCRIPT_WEB_APP_URL_HERE';
+var API_URL = 'https://script.google.com/macros/s/AKfycbwIGM5z0I7k_4EK8jiBJZABQarvT78UxC6f3L0Z5PYCMQb2hOESXvtg0YONk2QahTtL/exec';
 
 var TOKEN_KEY = 'okaa_admin_token';
 var state = {
