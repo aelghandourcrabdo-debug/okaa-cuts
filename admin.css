@@ -139,3 +139,11 @@ select{
 }
 .to-row .bk-actions{margin-top:var(--s2)}
 .bk-time small{display:block;font-size:11px;color:rgba(244,241,234,.55);font-weight:600}
+
+/* خط رفيع تحت محتوى كروت لوحة التحكم */
+.bk,.svc{position:relative}
+.bk::after,.svc::after{
+  content:"";position:absolute;pointer-events:none;
+  left:var(--s4);right:var(--s4);bottom:calc(var(--s3) + 2px);height:1px;
+  background:linear-gradient(90deg,transparent,rgba(212,175,55,.22) 12%,rgba(212,175,55,.22) 88%,transparent);
+}
