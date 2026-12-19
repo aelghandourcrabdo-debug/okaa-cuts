@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OKAA CUTS">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 
@@ -87,10 +87,19 @@
     <div class="cards" id="barbers"></div>
   </section>
 
-  <!-- 2) الخدمة -->
+  <!-- 2) الخدمة (أكتر من خدمة في نفس الحجز) -->
   <section class="step" id="step-service" data-step="2" hidden>
     <div class="step-head"><span class="step-num">2</span><h2>اختار الخدمة</h2></div>
+    <p class="pane-note">تقدر تختار أكتر من خدمة في نفس الحجز — دوس على الخدمة تختارها، ودوس تاني تشيلها.</p>
     <div class="cards" id="services"></div>
+    <div class="svc-note" id="svc-note" hidden></div>
+    <div class="svc-bar" id="svc-bar" hidden>
+      <div class="svc-bar-txt">
+        <strong id="svc-bar-count"></strong>
+        <span id="svc-bar-sum"></span>
+      </div>
+      <button class="btn btn-primary btn-block" id="btn-svc-next" type="button">كمّل للوقت</button>
+    </div>
     <button class="link-back" type="button" data-back="1">رجوع للحلاق</button>
   </section>
 
@@ -103,6 +112,7 @@
       <span class="lg lg-free">فاضي</span>
       <span class="lg lg-busy">محجوز</span>
       <span class="lg lg-past">عدّى</span>
+      <span class="lg lg-blocked">مش متاح</span>
     </p>
     <div class="slots" id="slots"></div>
     <p class="hint" id="slots-hint"></p>
@@ -166,6 +176,6 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
