@@ -86,8 +86,8 @@
         <label class="field"><span>اسم المحل</span><input id="f-shop" type="text"></label>
         <label class="field"><span>رقم واتساب المحل (اختياري)</span><input id="f-shop-wa" type="tel" inputmode="tel" placeholder="2010…"></label>
         <div class="row2">
-          <label class="field"><span>وقت الفتح</span><input id="f-open" type="text" inputmode="numeric" placeholder="13:00"></label>
-          <label class="field"><span>وقت الإغلاق</span><input id="f-close" type="text" inputmode="numeric" placeholder="01:00"></label>
+          <label class="field"><span>وقت الفتح</span><input id="f-open" type="text" placeholder="1:00 م"></label>
+          <label class="field"><span>وقت الإغلاق</span><input id="f-close" type="text" placeholder="1:00 ص"></label>
         </div>
         <div class="row2">
           <label class="field"><span>مدة السلة (دقيقة)</span><input id="f-slot" type="tel" inputmode="numeric" placeholder="30"></label>
@@ -113,10 +113,10 @@
       <p class="pane-note">اقفل ساعة أو أكتر لحلاق معيّن في يوم معيّن. الساعة بتختفي من العميل للحلاق ده بس، والسيرفر بيرفض الحجز فيها.</p>
       <div class="fields">
         <label class="field"><span>الحلاق</span><select id="to-barber"></select></label>
-        <label class="field"><span>التاريخ</span><input id="to-date" type="date"></label>
+        <label class="field"><span>التاريخ</span><input id="to-date" type="text" inputmode="numeric" placeholder="22/12/2026"></label>
         <div class="row2">
-          <label class="field"><span>من</span><input id="to-from" type="text" inputmode="numeric" placeholder="14:00"></label>
-          <label class="field"><span>إلى</span><input id="to-to" type="text" inputmode="numeric" placeholder="15:00"></label>
+          <label class="field"><span>من</span><input id="to-from" type="text" placeholder="2:00 م"></label>
+          <label class="field"><span>إلى</span><input id="to-to" type="text" placeholder="3:00 م"></label>
         </div>
         <label class="field"><span>ملاحظة (اختياري)</span><input id="to-note" type="text" placeholder="غدا / مشوار"></label>
       </div>
