@@ -27,6 +27,31 @@ function toast(msg) {
   clearTimeout(toast._t);
   toast._t = setTimeout(function () { t.hidden = true; }, 2600);
 }
+/* 22/12/2026 أو 2026-12-22 ← 2026-12-22 */
+function parseDateInput(txt) {
+  var s = String(txt || '').trim();
+  if (!s) return '';
+  var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+  m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  return '';
+}
+
+/* 1:00 م / 13:00 ← 13:00 (24 ساعة داخليًا) */
+function from12(txt) {
+  var s = String(txt || '').trim();
+  if (!s) return '';
+  var m = s.match(/^(\d{1,2})(?::(\d{2}))?\s*(ص|م|am|pm)?$/i);
+  if (!m) return '';
+  var h = Number(m[1]), mi = m[2] ? Number(m[2]) : 0;
+  var suf = String(m[3] || '').toLowerCase();
+  if (suf === 'م' || suf === 'pm') { if (h < 12) h += 12; }
+  else if (suf === 'ص' || suf === 'am') { if (h === 12) h = 0; }
+  if (h > 23 || mi > 59) return '';
+  return (h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi;
+}
+
 /* ١٤:٠٠ ← 2:00 م — نفس تنسيق التطبيق */
 function time12(hhmm) {
   var p = String(hhmm || '').split(':');
@@ -339,8 +364,8 @@ function renderShop() {
   if (!d) return;
   $('#f-shop').value = d.shop || '';
   $('#f-shop-wa').value = d.shop_whatsapp || '';
-  $('#f-open').value = d.open || '';
-  $('#f-close').value = d.close || '';
+  $('#f-open').value = to12(d.open || '');
+  $('#f-close').value = to12(d.close || '');
   $('#f-slot').value = d.slot_minutes || '';
   $('#f-days').value = d.days_ahead || '';
 
@@ -368,7 +393,7 @@ function renderShop() {
     var fO = el('label', 'field');
     fO.appendChild(el('span', '', 'من (اختياري)'));
     var op = el('input');
-    op.type = 'text'; op.inputMode = 'numeric'; op.value = b.open || ''; op.placeholder = '13:00';
+    op.type = 'text'; op.value = to12(b.open || ''); op.placeholder = '1:00 م';
     op.addEventListener('input', function () { b.open = op.value; });
     fO.appendChild(op);
     row.appendChild(fO);
@@ -376,7 +401,7 @@ function renderShop() {
     var fC = el('label', 'field');
     fC.appendChild(el('span', '', 'إلى (اختياري)'));
     var cl = el('input');
-    cl.type = 'text'; cl.inputMode = 'numeric'; cl.value = b.close || ''; cl.placeholder = '01:00';
+    cl.type = 'text'; cl.value = to12(b.close || ''); cl.placeholder = '1:00 ص';
     cl.addEventListener('input', function () { b.close = cl.value; });
     fC.appendChild(cl);
     row.appendChild(fC);
@@ -391,16 +416,33 @@ function saveShop() {
   var out = $('#shop-state');
   out.className = 'save-state';
   out.textContent = '';
+  var open24 = from12($('#f-open').value);
+  var close24 = from12($('#f-close').value);
+  if (!open24 || !close24) {
+    out.className = 'save-state err';
+    out.textContent = 'وقت الفتح والإغلاق بصيغة 1:00 م أو 13:00';
+    return;
+  }
+  var barbersOut = state.barbers.map(function (b) {
+    return { name: b.name, whatsapp: b.whatsapp, open: from12(b.open), close: from12(b.close) };
+  });
+  for (var bi = 0; bi < barbersOut.length; bi++) {
+    if ((state.barbers[bi].open && !barbersOut[bi].open) || (state.barbers[bi].close && !barbersOut[bi].close)) {
+      out.className = 'save-state err';
+      out.textContent = 'مواعيد ' + state.barbers[bi].name + ' مش مفهومة — اكتبها زي 1:00 م أو سيبها فاضية';
+      return;
+    }
+  }
   var payload = {
     token: state.token,
     shop: $('#f-shop').value,
     shop_whatsapp: $('#f-shop-wa').value,
-    open: $('#f-open').value,
-    close: $('#f-close').value,
+    open: open24,
+    close: close24,
     slot_minutes: $('#f-slot').value,
     days_ahead: $('#f-days').value,
     closed_days: state.closedDays.join(','),
-    barbers: JSON.stringify(state.barbers)
+    barbers: JSON.stringify(barbersOut)
   };
   btn.disabled = true; btn.textContent = 'بنحفظ…';
   api('adminSaveShop', payload, 25000).then(function (res) {
@@ -452,10 +494,10 @@ function renderTimeOff() {
     var card = el('div', 'bk to-row');
     var top = el('div', 'bk-top');
     top.appendChild(el('span', 'bk-time', time12(t.from) + ' — ' + time12(t.to)));
-    top.appendChild(el('span', 'bk-day', t.day_label));
+    top.appendChild(el('span', 'bk-tag', 'إجازة'));
     card.appendChild(top);
     card.appendChild(el('p', 'bk-name', t.barber + (t.note ? ' — ' + t.note : '')));
-    card.appendChild(el('p', 'bk-meta', 'كود ' + t.id));
+    card.appendChild(el('p', 'bk-meta', t.day_label + ' · كود ' + t.id));
     var actions = el('div', 'bk-actions');
     var del = el('button', 'btn-mini', 'شيل الإجازة');
     del.type = 'button';
@@ -476,18 +518,21 @@ function addTimeOff() {
   var out = $('#to-state');
   out.className = 'save-state';
   out.textContent = '';
+  var dateISO = parseDateInput($('#to-date').value);
+  var from24 = from12($('#to-from').value);
+  var to24 = from12($('#to-to').value);
+  if (!dateISO) { out.className = 'save-state err'; out.textContent = 'اكتب التاريخ زي 22/12/2026'; return; }
+  if (!from24 || !to24) {
+    out.className = 'save-state err'; out.textContent = 'اكتب الساعة زي 2:00 م'; return;
+  }
   var payload = {
     token: state.token,
     barber: $('#to-barber').value,
-    date: $('#to-date').value,
-    from: $('#to-from').value.trim(),
-    to: $('#to-to').value.trim(),
+    date: dateISO,
+    from: from24,
+    to: to24,
     note: $('#to-note').value.trim()
   };
-  if (!payload.date) { out.className = 'save-state err'; out.textContent = 'اختار التاريخ'; return; }
-  if (!/^\d{1,2}:\d{2}$/.test(payload.from) || !/^\d{1,2}:\d{2}$/.test(payload.to)) {
-    out.className = 'save-state err'; out.textContent = 'اكتب الساعة بصيغة 14:00'; return;
-  }
   var btn = $('#btn-add-to');
   btn.disabled = true; btn.textContent = 'بنضيف…';
   api('adminAddTimeOff', payload, 25000).then(function (res) {
