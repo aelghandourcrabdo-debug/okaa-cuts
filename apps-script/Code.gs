@@ -1018,10 +1018,13 @@ function setPin_(pin) {
   PropertiesService.getScriptProperties().setProperty('ADMIN_PIN', String(pin));
 }
 
-/* الـ PIN متعيّن بس لو صاحب المحل حطّه بنفسه — الافتراضي مش PIN */
+/* الـ PIN متعيّن بس لو صاحب المحل حطّه بنفسه من شاشة أول مرة — مفيش PIN افتراضي */
 function pinIsSet_() {
-  var v = PropertiesService.getScriptProperties().getProperty('ADMIN_PIN');
-  return !!v && String(v) !== ADMIN_PIN_DEFAULT;
+  return PropertiesService.getScriptProperties().getProperty('PIN_OWNER') === '1';
+}
+
+function markPinOwner_() {
+  PropertiesService.getScriptProperties().setProperty('PIN_OWNER', '1');
 }
 
 /* PIN قوي: ٦ أرقام على الأقل، مش متكرر، مش متسلسل، ومش الافتراضي */
@@ -1059,6 +1062,15 @@ function pinFail_() {
   } else {
     props.setProperty('PIN_FAILS', String(n));
   }
+}
+
+/* أول ما صاحب المحل يحدد الـ PIN، بنلغي كل الجلسات القديمة */
+function clearTokens_() {
+  var props = PropertiesService.getScriptProperties();
+  var all = props.getProperties();
+  Object.keys(all).forEach(function (k) {
+    if (k.indexOf('T_') === 0) props.deleteProperty(k);
+  });
 }
 
 function pinReset_() {
@@ -1141,7 +1153,9 @@ function adminSetupPin_(params) {
   if (weak) return { ok: false, code: 'bad_data', message: weak };
   if (pin !== pin2) return { ok: false, code: 'bad_data', message: 'الرقمين مش زي بعض' };
   setPin_(pin);
+  markPinOwner_();
   pinReset_();
+  clearTokens_();
   return { ok: true, token: newToken_(), data: adminData_() };
 }
 
@@ -1483,6 +1497,7 @@ function adminChangePin_(params) {
   var weak = pinWeak_(newPin);
   if (weak) return { ok: false, code: 'bad_data', message: weak };
   setPin_(newPin);
+  markPinOwner_();
   pinReset_();
   return { ok: true, message: 'اتغير الـ PIN — احفظه في مكان آمن' };
 }
@@ -1491,6 +1506,5 @@ function setup() {
   var ss = getSpreadsheet_();
   return ss.getUrl();
 }
-
 
 
