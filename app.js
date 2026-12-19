@@ -62,6 +62,11 @@ function el(tag, cls, text) {
 }
 function show(id) {
   var n = $(id);
+  // كل خطوة لوحدها على الشاشة — اخفي الباقي قبل ما نعرض الخطوة الجديدة
+  var steps = document.querySelectorAll('section.step');
+  for (var i = 0; i < steps.length; i++) {
+    if (steps[i] !== n) steps[i].hidden = true;
+  }
   n.hidden = false;
   n.classList.remove('in');
   void n.offsetWidth;          // restart the step transition
