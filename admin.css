@@ -157,3 +157,30 @@ select{
 
 .bk-time{white-space:nowrap}
 .bk-day{white-space:nowrap}
+
+/* ---------- زرار تذكير واتساب ---------- */
+.bk-actions .rm-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  text-decoration:none;line-height:1.2;
+  transition:opacity var(--t-fast) var(--ease),background var(--t-fast) var(--ease);
+}
+.bk-actions .rm-btn.dim{opacity:.42}
+.bk-actions .rm-btn.hot{
+  opacity:1;color:#062B14;font-weight:900;
+  background:linear-gradient(180deg,#2BE07A,#12A94F);
+  border-color:rgba(43,224,122,.6);
+  box-shadow:0 6px 18px rgba(37,211,102,.28);
+  animation:rm-pulse 1.9s ease-in-out infinite;
+}
+.bk-actions .rm-btn.hot:active{background:linear-gradient(180deg,#25D366,#0E8E42)}
+.rm-chip{
+  font-size:11px;font-weight:900;padding:1px 7px;border-radius:999px;
+  background:rgba(6,43,20,.18);color:#062B14;white-space:nowrap;
+}
+@keyframes rm-pulse{
+  0%,100%{box-shadow:0 6px 18px rgba(37,211,102,.24)}
+  50%{box-shadow:0 6px 26px rgba(37,211,102,.52)}
+}
+@media (prefers-reduced-motion: reduce){
+  .bk-actions .rm-btn.hot{animation:none}
+}
