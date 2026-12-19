@@ -90,6 +90,29 @@ body{
 
 main{max-width:560px;margin:0 auto;padding:var(--s5) var(--s4) var(--s2)}
 
+/* ---------- welcome ---------- */
+.welcome{text-align:center;padding:var(--s6) 0 var(--s4)}
+.welcome-badge{
+  width:168px;height:168px;border-radius:50%;display:block;margin:0 auto var(--s5);
+  box-shadow:0 0 0 2px rgba(212,175,55,.5), 0 18px 44px rgba(0,0,0,.55);
+  animation:tickIn var(--t-slow) var(--ease) both;
+}
+.welcome-name{
+  font-size:34px;font-weight:800;letter-spacing:.14em;margin:0 0 var(--s2);color:var(--cream);
+}
+.welcome-name em{color:var(--gold);font-style:normal}
+.welcome-sub{font-size:var(--t-md);color:rgba(244,241,234,.78);margin:0 auto var(--s6);max-width:300px;line-height:1.65}
+.welcome-note{font-size:var(--t-xs);color:rgba(244,241,234,.55);margin:var(--s4) 0 0}
+
+/* ---------- step indicator ---------- */
+.stepper{display:flex;gap:6px;justify-content:center;margin:0 0 var(--s4)}
+.stepper i{
+  width:26px;height:4px;border-radius:2px;background:rgba(244,241,234,.22);
+  transition:background var(--t-fast) var(--ease),width var(--t-fast) var(--ease);
+}
+.stepper i.done{background:rgba(212,175,55,.55)}
+.stepper i.now{background:var(--gold);width:38px}
+
 /* ---------- steps ---------- */
 .step{margin-bottom:var(--s6)}
 .step.in{animation:stepIn var(--t-slow) var(--ease) both}

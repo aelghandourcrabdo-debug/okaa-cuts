@@ -33,8 +33,21 @@
 
 <main id="app">
 
+  <div class="stepper" id="stepper" hidden aria-hidden="true">
+    <i data-i="1"></i><i data-i="2"></i><i data-i="3"></i><i data-i="4"></i><i data-i="5"></i>
+  </div>
+
+  <!-- 0) الترحيب -->
+  <section class="step welcome in" id="step-welcome">
+    <img class="welcome-badge" src="icons/icon-512.png" alt="OKAA CUTS" width="168" height="168">
+    <h1 class="welcome-name">OKAA <em>CUTS</em></h1>
+    <p class="welcome-sub">حلاقة بموعد. اختار الحلاق والوقت اللي يناسبك، واحجز في نص دقيقة.</p>
+    <button class="btn btn-primary btn-block" id="btn-start" type="button">ابدأ الحجز</button>
+    <p class="welcome-note">مفتوح يوميًا من ١ م لـ ١ ص</p>
+  </section>
+
   <!-- 1) الحلاق -->
-  <section class="step in" id="step-barber" data-step="1">
+  <section class="step" id="step-barber" data-step="1" hidden>
     <div class="step-head"><span class="step-num">1</span><h2>اختار الحلاق</h2></div>
     <div class="cards" id="barbers"></div>
   </section>

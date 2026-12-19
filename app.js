@@ -66,6 +66,20 @@ function show(id) {
   n.classList.remove('in');
   void n.offsetWidth;          // restart the step transition
   n.classList.add('in');
+  var step = n.getAttribute('data-step');
+  updateStepper(step ? Number(step) : 0);
+}
+
+/* مؤشر الخطوات: بيوضح للعميل هو فين */
+function updateStepper(current) {
+  var bar = $('#stepper');
+  if (!current) { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.querySelectorAll('i').forEach(function (dot) {
+    var i = Number(dot.getAttribute('data-i'));
+    dot.classList.toggle('done', i < current);
+    dot.classList.toggle('now', i === current);
+  });
 }
 function hide(id) { $(id).hidden = true; }
 
@@ -480,11 +494,17 @@ function resetFlow() {
   hide('#step-time');
   hide('#step-details');
   hide('#step-done');
+  hide('#step-welcome');
   show('#step-barber');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function bind() {
+  $('#btn-start').addEventListener('click', function () {
+    hide('#step-welcome');
+    show('#step-barber');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
   $('#form').addEventListener('submit', submitBooking);
   $('#btn-again').addEventListener('click', resetFlow);
   document.querySelectorAll('[data-close-sheet]').forEach(function (n) {
@@ -493,7 +513,7 @@ function bind() {
   document.querySelectorAll('[data-back]').forEach(function (n) {
     n.addEventListener('click', function () {
       var to = n.getAttribute('data-back');
-      if (to === '1') { hide('#step-service'); hide('#step-time'); hide('#step-details'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+      if (to === '1') { hide('#step-service'); hide('#step-time'); hide('#step-details'); show('#step-barber'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
       if (to === '2') { hide('#step-details'); $('#step-service').scrollIntoView({ behavior: 'smooth' }); }
       if (to === '3') { hide('#step-details'); $('#step-time').scrollIntoView({ behavior: 'smooth' }); }
     });
@@ -510,6 +530,7 @@ function bind() {
 
 function boot() {
   bind();
+  updateStepper(0);
 
   var cached = cachedConfig();
   if (cached) {
