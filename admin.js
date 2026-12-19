@@ -452,7 +452,7 @@ function renderTimeOff() {
     var card = el('div', 'bk to-row');
     var top = el('div', 'bk-top');
     top.appendChild(el('span', 'bk-time', time12(t.from) + ' — ' + time12(t.to)));
-    top.appendChild(el('span', 'bk-day', t.day_label + ' ' + t.date));
+    top.appendChild(el('span', 'bk-day', t.day_label));
     card.appendChild(top);
     card.appendChild(el('p', 'bk-name', t.barber + (t.note ? ' — ' + t.note : '')));
     card.appendChild(el('p', 'bk-meta', 'كود ' + t.id));
