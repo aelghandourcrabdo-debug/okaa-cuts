@@ -364,8 +364,8 @@ function renderShop() {
   if (!d) return;
   $('#f-shop').value = d.shop || '';
   $('#f-shop-wa').value = d.shop_whatsapp || '';
-  $('#f-open').value = to12(d.open || '');
-  $('#f-close').value = to12(d.close || '');
+  $('#f-open').value = time12(d.open || '');
+  $('#f-close').value = time12(d.close || '');
   $('#f-slot').value = d.slot_minutes || '';
   $('#f-days').value = d.days_ahead || '';
 
@@ -393,7 +393,7 @@ function renderShop() {
     var fO = el('label', 'field');
     fO.appendChild(el('span', '', 'من (اختياري)'));
     var op = el('input');
-    op.type = 'text'; op.value = to12(b.open || ''); op.placeholder = '1:00 م';
+    op.type = 'text'; op.value = time12(b.open || ''); op.placeholder = '1:00 م';
     op.addEventListener('input', function () { b.open = op.value; });
     fO.appendChild(op);
     row.appendChild(fO);
@@ -401,7 +401,7 @@ function renderShop() {
     var fC = el('label', 'field');
     fC.appendChild(el('span', '', 'إلى (اختياري)'));
     var cl = el('input');
-    cl.type = 'text'; cl.value = to12(b.close || ''); cl.placeholder = '1:00 ص';
+    cl.type = 'text'; cl.value = time12(b.close || ''); cl.placeholder = '1:00 ص';
     cl.addEventListener('input', function () { b.close = cl.value; });
     fC.appendChild(cl);
     row.appendChild(fC);
