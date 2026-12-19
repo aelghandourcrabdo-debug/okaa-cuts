@@ -105,7 +105,55 @@ function showLogin() {
   $('#a-app').hidden = true;
   $('#btn-logout').hidden = true;
   $('#a-login').hidden = false;
+  $('#a-setup').hidden = true;
+  $('#a-login-inner').hidden = false;
   $('#pin').value = '';
+  $('#login-error').hidden = true;
+}
+
+/* أول مرة: مفيش PIN متعيّن — صاحب المحل يحدده بنفسه */
+function showSetup() {
+  state.token = '';
+  sessionStorage.removeItem(TOKEN_KEY);
+  $('#a-app').hidden = true;
+  $('#btn-logout').hidden = true;
+  $('#a-login').hidden = false;
+  $('#a-setup').hidden = false;
+  $('#a-login-inner').hidden = true;
+  $('#pin-new').value = '';
+  $('#pin-confirm').value = '';
+  $('#setup-error').hidden = true;
+  window.scrollTo(0, 0);
+}
+
+function setupPin(ev) {
+  ev.preventDefault();
+  var pin = ($('#pin-new').value || '').trim();
+  var pin2 = ($('#pin-confirm').value || '').trim();
+  var err = $('#setup-error');
+  err.hidden = true;
+  if (!/^\d{6,8}$/.test(pin)) { err.textContent = 'الـ PIN لازم يكون ٦ لـ ٨ أرقام'; err.hidden = false; return; }
+  if (pin !== pin2) { err.textContent = 'الرقمين مش زي بعض، اكتبهم تاني'; err.hidden = false; return; }
+  var btn = $('#btn-setup');
+  btn.disabled = true; btn.textContent = 'بنحفظ…';
+  api('adminSetupPin', { pin: pin, pin2: pin2 }, 20000).then(function (res) {
+    btn.disabled = false; btn.textContent = 'حفظ الـ PIN والدخول';
+    if (!res || !res.ok) {
+      if (res && res.code === 'already_set') { showLogin(); toast('الـ PIN متعيّن خلاص، اكتبه'); return; }
+      err.textContent = (res && res.message) || 'مش عارفين نحفظ الـ PIN، جرّب تاني';
+      err.hidden = false;
+      return;
+    }
+    state.token = res.token;
+    sessionStorage.setItem(TOKEN_KEY, res.token);
+    applyData(res.data);
+    showApp();
+    toast('الـ PIN اتحفظ ✓');
+  }).catch(function () {
+    btn.disabled = false; btn.textContent = 'حفظ الـ PIN والدخول';
+    err.textContent = 'مفيش اتصال بالسيرفر، جرّب تاني';
+    err.hidden = false;
+  });
 }
 
 function login(ev) {
@@ -119,6 +167,7 @@ function login(ev) {
   api('adminLogin', { pin: pin }, 20000).then(function (res) {
     btn.disabled = false; btn.textContent = 'دخول';
     if (!res || !res.ok) {
+      if (res && res.code === 'needs_setup') { showSetup(); return; }
       err.textContent = (res && res.message) || 'مش عارفين ندخلك، جرّب تاني';
       err.hidden = false;
       return;
@@ -153,6 +202,7 @@ function openTab(name) {
 }
 
 function handleAuth(res) {
+  if (res && res.code === 'needs_setup') { showSetup(); return true; }
   if (res && res.code === 'auth') { showLogin(); toast('الجلسة خلصت، اكتب الـ PIN تاني'); return true; }
   return false;
 }
@@ -615,6 +665,7 @@ function savePin() {
 /* ---------- wiring ---------- */
 function bind() {
   $('#login-form').addEventListener('submit', login);
+  $('#setup-form').addEventListener('submit', setupPin);
   $('#btn-logout').addEventListener('click', showLogin);
   $('#btn-refresh').addEventListener('click', function () { loadData(); toast('بنحدّث…'); });
   $('#btn-add-service').addEventListener('click', function () {
@@ -652,9 +703,21 @@ function bind() {
 }
 
 bind();
-if (state.token) {
+
+/* لو مفيش PIN متعيّن، السيرفر بيقول لنا نعرض شاشة «حدد الـ PIN بتاعك» */
+function boot() {
+  if (!state.token) { showLogin(); checkPinStatus(); return; }
   api('adminData', { token: state.token }, 20000).then(function (res) {
-    if (res && res.ok) { applyData(res.data); showApp(); }
-    else { showLogin(); }
+    if (res && res.ok) { applyData(res.data); showApp(); return; }
+    if (res && res.code === 'needs_setup') { showSetup(); return; }
+    showLogin(); checkPinStatus();
   }).catch(function () { showLogin(); });
 }
+
+function checkPinStatus() {
+  api('adminPinStatus', {}, 15000).then(function (res) {
+    if (res && res.ok && res.needs_setup) showSetup();
+  }).catch(function () {});
+}
+
+boot();

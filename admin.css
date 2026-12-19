@@ -24,6 +24,13 @@
   background:#fff;color:var(--ink);font-family:inherit;margin-bottom:var(--s4);
 }
 .pin-input:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(212,175,55,.3)}
+.setup-input{
+  width:100%;text-align:center;letter-spacing:0;font-size:var(--t-lg);font-weight:700;
+  padding:var(--s3);border:1.5px solid var(--line-strong);border-radius:var(--r-md);
+  background:#fff;color:var(--ink);font-family:inherit;margin-bottom:var(--s3);
+}
+.setup-input:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(212,175,55,.3)}
+#a-setup .pane-note{text-align:center;margin-bottom:var(--s4)}
 .login-card .hint{color:var(--muted);margin-top:var(--s4)}
 
 /* ---- tabs ---- */

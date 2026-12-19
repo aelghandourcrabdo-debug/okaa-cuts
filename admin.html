@@ -9,7 +9,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="admin.css?v=5">
+<link rel="stylesheet" href="admin.css?v=6">
 </head>
 <body class="admin-body">
 <div class="bg" aria-hidden="true"></div>
@@ -30,14 +30,31 @@
     <div class="login-card">
       <img class="login-logo" src="icons/icon-192.png" alt="OKAA CUTS" width="96" height="96">
       <h1 class="login-title">لوحة صاحب المحل</h1>
-      <p class="login-sub">اكتب الـ PIN بتاعك</p>
-      <form id="login-form" novalidate>
-        <input class="pin-input" id="pin" type="tel" inputmode="numeric" autocomplete="current-password"
-               placeholder="••••" maxlength="8" aria-label="PIN">
-        <p class="form-error" id="login-error" hidden></p>
-        <button class="btn btn-primary btn-block" id="btn-login" type="submit">دخول</button>
-      </form>
-      <p class="hint">الـ PIN بيظهر في دليل الاستخدام جوه شيت جوجل. تقدر تغيّره من تاب «الإعدادات».</p>
+
+      <!-- أول مرة: صاحب المحل يحدد الـ PIN بنفسه -->
+      <div id="a-setup" hidden>
+        <p class="login-sub">حدد الـ PIN بتاعك</p>
+        <p class="pane-note">٦ لـ ٨ أرقام. الـ PIN بيتخزن على السيرفر بس، ومحدش بيعرفه غيرك.</p>
+        <form id="setup-form" novalidate>
+          <input class="setup-input" id="pin-new" type="tel" inputmode="numeric" autocomplete="new-password"
+                 placeholder="الـ PIN الجديد" maxlength="8" aria-label="الـ PIN الجديد">
+          <input class="setup-input" id="pin-confirm" type="tel" inputmode="numeric" autocomplete="new-password"
+                 placeholder="اكتب الـ PIN تاني" maxlength="8" aria-label="تأكيد الـ PIN">
+          <p class="form-error" id="setup-error" hidden></p>
+          <button class="btn btn-primary btn-block" id="btn-setup" type="submit">حفظ الـ PIN والدخول</button>
+        </form>
+      </div>
+
+      <!-- الدخول العادي -->
+      <div id="a-login-inner">
+        <p class="login-sub">اكتب الـ PIN بتاعك</p>
+        <form id="login-form" novalidate>
+          <input class="pin-input" id="pin" type="tel" inputmode="numeric" autocomplete="current-password"
+                 placeholder="••••" maxlength="8" aria-label="PIN">
+          <p class="form-error" id="login-error" hidden></p>
+          <button class="btn btn-primary btn-block" id="btn-login" type="submit">دخول</button>
+        </form>
+      </div>
     </div>
   </section>
 
@@ -131,7 +148,7 @@
       <div class="pane-head"><h2>تغيير الـ PIN</h2></div>
       <div class="fields">
         <label class="field"><span>الـ PIN الحالي</span><input id="f-old-pin" type="tel" inputmode="numeric" maxlength="8"></label>
-        <label class="field"><span>الـ PIN الجديد (4 لـ 8 أرقام)</span><input id="f-new-pin" type="tel" inputmode="numeric" maxlength="8"></label>
+        <label class="field"><span>الـ PIN الجديد (٦ لـ ٨ أرقام)</span><input id="f-new-pin" type="tel" inputmode="numeric" maxlength="8"></label>
       </div>
       <button class="btn btn-primary btn-block" id="btn-save-pin" type="button">تغيير الـ PIN</button>
       <p class="save-state" id="pin-state"></p>
@@ -142,6 +159,6 @@
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="admin.js?v=7"></script>
+<script src="admin.js?v=8"></script>
 </body>
 </html>
