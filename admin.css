@@ -121,3 +121,21 @@
 @media (prefers-reduced-motion: reduce){
   .tab,.btn-mini,.seg-btn{transition:none}
 }
+
+/* ---------- أيام الإغلاق + الإجازات ---------- */
+.days-edit{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.day-chip{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:var(--s2) var(--s3);border-radius:var(--r-pill);
+  border:1.5px solid rgba(212,175,55,.35);background:rgba(212,175,55,.06);
+  font-size:var(--t-sm);color:var(--cream);cursor:pointer;
+}
+.day-chip input{accent-color:#D4AF37;width:16px;height:16px}
+.day-chip.on{background:rgba(212,175,55,.22);border-color:var(--gold);color:var(--gold-l);font-weight:800}
+select{
+  font-family:inherit;font-size:var(--t-md);padding:var(--s3) var(--s3);
+  border-radius:var(--r-sm);border:1.5px solid rgba(244,241,234,.25);
+  background:var(--paper);color:var(--ink);width:100%;min-height:48px;
+}
+.to-row .bk-actions{margin-top:var(--s2)}
+.bk-time small{display:block;font-size:11px;color:rgba(244,241,234,.55);font-weight:600}
