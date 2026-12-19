@@ -389,6 +389,37 @@ function renderSlots() {
   }
 }
 
+/* ---------------- حالة الاتصال ---------------- */
+var OFFLINE_TEXT = {
+  offline: {
+    ar: 'مفيش نت دلوقتي — محتاج اتصال عشان نجيب المواعيد ونأكد الحجز.',
+    en: 'No connection — you need internet to load times and confirm a booking.'
+  },
+  error: {
+    ar: 'مش قادرين نوصل للسيرفر — المواعيد مش محمّلة. جرّب تاني.',
+    en: "Can't reach the server — times are not loaded. Try again."
+  }
+};
+
+function setOffline(kind) {
+  var b = $('#offline-banner');
+  if (!b) return;
+  if (!kind) { b.hidden = true; return; }
+  var en = (typeof okEn === 'function') && okEn();
+  var t = OFFLINE_TEXT[kind] || OFFLINE_TEXT.error;
+  $('#offline-text').textContent = en ? t.en : t.ar;
+  var btn = $('#btn-retry');
+  if (btn) btn.textContent = en ? 'Try again' : 'جرّب تاني';
+  b.hidden = false;
+}
+
+function retryNow() {
+  setOffline('');
+  if (state.barber && state.services.length) loadDay();
+  else if (!state.cfg) boot();
+  else { renderBarbers(); renderDays(); }
+}
+
 /* موضع اللمعة الذهبية عند الضغط */
 document.addEventListener('pointerdown', function (e) {
   var n = e.target && e.target.closest ? e.target.closest('.btn,.card') : null;
@@ -455,11 +486,14 @@ function loadDay() {
     services: state.services.map(function (x) { return x.id; }).join(',')
   }).then(function (res) {
     if (!res || !res.ok) {
+      state.slots = [];
       box.innerHTML = '';
       $('#slots-hint').className = 'hint warn';
-      $('#slots-hint').textContent = (res && res.message) || 'مش قادر أجيب المواعيد، جرّب تاني.';
+      $('#slots-hint').textContent = tr('مش قادر أجيب المواعيد، جرّب تاني.');
+      setOffline('error');
       return;
     }
+    setOffline(navigator.onLine === false ? 'offline' : '');
     state.slots = res.slots || [];
     if (res.closed) {
       box.innerHTML = '';
@@ -469,9 +503,11 @@ function loadDay() {
     }
     renderSlots();
   }).catch(function () {
+    state.slots = [];
     box.innerHTML = '';
     $('#slots-hint').className = 'hint warn';
-    $('#slots-hint').textContent = 'في مشكلة في الاتصال. اتأكد من النت وجرّب تاني.';
+    $('#slots-hint').textContent = tr('في مشكلة في الاتصال. اتأكد من النت وجرّب تاني.');
+    setOffline('error');
   });
 }
 
@@ -617,7 +653,8 @@ function submitBooking(ev) {
   }).catch(function () {
     btn.disabled = false;
     btn.textContent = 'تأكيد الحجز';
-    err.textContent = 'في مشكلة في الاتصال. اتأكد من النت وجرّب تاني.';
+    err.textContent = tr('في مشكلة في الاتصال. اتأكد من النت وجرّب تاني.');
+    setOffline('error');
     err.hidden = false;
   });
 }
@@ -811,8 +848,10 @@ function bind() {
 
   function net() {
     var off = navigator.onLine === false;
-    $('#offline-banner').hidden = !off;
+    setOffline(off ? 'offline' : '');
   }
+  var retry = $('#btn-retry');
+  if (retry) retry.addEventListener('click', function () { retryNow(); });
   window.addEventListener('online', function () { net(); if (state.barber && state.services.length) loadDay(); });
   window.addEventListener('offline', net);
   net();
@@ -852,8 +891,8 @@ function boot() {
     if (!cached) {
       $('#barbers').innerHTML = '';
       $('#slots-hint').textContent = '';
-      toast('مش قادر أوصل للسيرفر. اتأكد من النت.');
     }
+    setOffline('error');
   });
 
   if ('serviceWorker' in navigator) {
