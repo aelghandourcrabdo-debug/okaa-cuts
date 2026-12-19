@@ -147,3 +147,6 @@ select{
   left:var(--s4);right:var(--s4);bottom:calc(var(--s3) + 2px);height:1px;
   background:linear-gradient(90deg,transparent,rgba(212,175,55,.22) 12%,rgba(212,175,55,.22) 88%,transparent);
 }
+
+.bk-time{white-space:nowrap}
+.bk-day{white-space:nowrap}
