@@ -599,3 +599,18 @@ html,body{max-width:100%;overflow-x:hidden}
 }
 .lang-btn:active{background:rgba(212,175,55,.25)}
 html[dir="ltr"] .brand-text{text-align:left}
+
+/* شريط الاتصال */
+.banner{
+  display:flex;align-items:center;gap:var(--s3);justify-content:space-between;flex-wrap:wrap;
+  background:rgba(212,175,55,.14);border:1px solid rgba(212,175,55,.45);
+  color:var(--cream);border-radius:var(--r-sm);
+  margin:0 var(--s4) var(--s3);padding:var(--s3) var(--s4);
+  font-size:var(--t-sm);line-height:1.5;
+}
+.btn-retry{
+  font-family:inherit;font-size:var(--t-sm);font-weight:800;
+  color:var(--black);background:var(--gold);border:0;border-radius:var(--r-pill);
+  padding:8px 16px;min-height:38px;cursor:pointer;flex:0 0 auto;
+}
+.btn-retry:active{background:var(--gold-l)}
