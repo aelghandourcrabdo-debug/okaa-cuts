@@ -512,13 +512,13 @@ main{max-width:560px;margin:0 auto;padding:var(--s5) var(--s4) var(--s2)}
 
 /* ================== خط رفيع تحت محتوى الكروت (هايرلاين) ==================
    لضبطه: غيّر --hairline أو شيل الكتلة دي كلها. */
-:root{ --hairline: rgba(212,175,55,.22); }
+:root{ --hairline: rgba(212,175,55,.45); }
 
 .card::before{
   content:"";position:absolute;pointer-events:none;
   left:var(--s4);right:var(--s4);
-  bottom:calc(var(--s3) + 3px);height:1px;
-  background:linear-gradient(90deg,transparent,var(--hairline) 12%,var(--hairline) 88%,transparent);
+  bottom:calc(var(--s3) + 2px);height:1.5px;
+  background:linear-gradient(90deg,transparent,var(--hairline) 8%,var(--hairline) 92%,transparent);
 }
 .summary > div{position:relative;padding-bottom:calc(var(--s2) + 6px)}
 .summary > div::after{
@@ -532,3 +532,41 @@ main{max-width:560px;margin:0 auto;padding:var(--s5) var(--s4) var(--s2)}
 }
 
 .summary div + div{border-top:0}
+
+/* ================== إصلاح العرض الأفقي (شبكة المواعيد + شريط الأيام) ================== */
+html,body{max-width:100%;overflow-x:hidden}
+#app{max-width:100%;overflow-x:clip}
+
+/* أربع خانات بالظبط جوه البادينج — من غير أي قص أو سكرول أفقي */
+.slots{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:var(--s2);
+  width:100%;
+}
+.slot{
+  min-width:0;
+  padding:var(--s3) 2px;
+  font-size:clamp(11px,3.4vw,var(--t-sm));
+  letter-spacing:-.01em;
+}
+.slot .s-tag{font-size:clamp(9px,2.7vw,10.5px)}
+@media (max-width:360px){
+  .slots{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .slot{padding:var(--s3) 1px;font-size:11px}
+}
+
+/* شريط الأيام: ٤ أيام بالظبط في الشاشة والباقي بسحب، وكل يوم يقف على حد الشاشة */
+.daystrip{
+  display:flex;gap:var(--s2);
+  overflow-x:auto;overflow-y:hidden;
+  scroll-snap-type:x mandatory;
+  -webkit-overflow-scrolling:touch;
+  padding:2px 0 var(--s3);
+  width:100%;
+}
+.day{
+  flex:0 0 calc((100% - 3 * var(--s2)) / 4);
+  min-width:0;
+  scroll-snap-align:start;
+}
