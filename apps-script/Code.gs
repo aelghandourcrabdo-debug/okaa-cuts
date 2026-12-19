@@ -18,10 +18,11 @@ const DEFAULTS = {
   OPEN_TIME: '13:00',
   CLOSE_TIME: '01:00',        // بعد منتصف الليل
   DAYS_AHEAD: 7,
+  CLOSED_DAYS: [1],          // 0=الأحد … 6=السبت — الإثنين مقفول افتراضيًا
   SHEET_NAME: 'OKAA CUTS — الحجوزات',
   BARBERS: [
-    { name: 'أحمد', whatsapp: '201557247177' },
-    { name: 'عمر',  whatsapp: '201559199759' }
+    { name: 'أحمد', name_en: 'Ahmed', whatsapp: '201557247177' },
+    { name: 'عمر',  name_en: 'Omar',  whatsapp: '201559199759' }
   ],
   SERVICES: [
     { name: 'حلاقة شعر', minutes: 30, price: '', desc: '' },
@@ -39,6 +40,8 @@ const DEFAULTS = {
 const BOOK_SHEET = 'الحجوزات';
 const SET_SHEET  = 'الإعدادات';
 const GUIDE_SHEET = 'دليل الاستخدام';
+const TO_SHEET   = 'الإجازات';
+const TO_HEADERS = ['رقم الإجازة', 'الحلاق', 'التاريخ', 'من', 'إلى', 'ملاحظة', 'وقت التسجيل'];
 
 const HEADERS = [
   'رقم الحجز', 'التاريخ', 'من', 'إلى', 'الحلاق', 'الخدمة',
@@ -54,6 +57,9 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
 
 /* ================== الشيت والإعدادات ================== */
 
+var __SS_READY = false;
+var __TZ_CACHE = null;
+
 function getSpreadsheet_() {
   var props = PropertiesService.getScriptProperties();
   var id = props.getProperty('SHEET_ID');
@@ -66,7 +72,7 @@ function getSpreadsheet_() {
     props.setProperty('SHEET_ID', ss.getId());
     props.setProperty('SHEET_URL', ss.getUrl());
   }
-  ensureSheets_(ss);
+  if (!__SS_READY) { ensureSheets_(ss); __SS_READY = true; }
   return ss;
 }
 
@@ -95,8 +101,20 @@ function ensureSheets_(ss) {
     }
     book.setColumnWidths(HEADERS.length - 1, 2, 130);
   }
+  var to = ss.getSheetByName(TO_SHEET);
+  if (!to) {
+    to = ss.insertSheet(TO_SHEET, 2);
+  }
+  if (to.getLastRow() === 0) {
+    to.appendRow(TO_HEADERS);
+    to.setFrozenRows(1);
+    to.getRange(1, 1, 1, TO_HEADERS.length).setFontWeight('bold').setBackground('#111111').setFontColor('#F3DC9B');
+    try { to.setRightToLeft(true); } catch (e) {}
+    to.setColumnWidths(1, TO_HEADERS.length, 130);
+  }
   var setSh = ss.getSheetByName(SET_SHEET);
   if (!setSh || setSh.getLastRow() === 0) seedSettingsSheet_(ss);
+  migrateClosedDays_(ss);
   var gSh = ss.getSheetByName(GUIDE_SHEET);
   if (!gSh || gSh.getLastRow() === 0) seedGuideSheet_(ss);
 }
@@ -116,13 +134,13 @@ function seedSettingsSheet_(ss) {
   rows.push(['عدد أيام الحجز', DEFAULTS.DAYS_AHEAD, 'العميل يقدر يحجز قدّام كام يوم']);
   rows.push(['', '', '']);
   rows.push(['الخدمات', '', '']);
-  rows.push(['الخدمة', 'المدة (دقيقة)', 'السعر (جنيه)', 'الوصف (بيظهر للعميل)', 'ظاهر؟']);
+  rows.push(['الخدمة', 'المدة (دقيقة)', 'السعر (جنيه)', 'الوصف (بيظهر للعميل)', 'ظاهر؟', 'الاسم بالإنجليزي', 'الوصف بالإنجليزي']);
   DEFAULTS.SERVICES.forEach(function (s) {
     rows.push([s.name, s.minutes, s.price, s.desc || '', 'نعم']);
   });
   rows.push(['', '', '']);
   rows.push(['الحلاقين', '', '']);
-  rows.push(['الحلاق', 'رقم واتساب (دولي من غير +)', 'من (اختياري)', 'إلى (اختياري)', '']);
+  rows.push(['الحلاق', 'رقم واتساب (دولي من غير +)', 'من (اختياري)', 'إلى (اختياري)', '', 'الاسم بالإنجليزي']);
   DEFAULTS.BARBERS.forEach(function (b) {
     rows.push([b.name, b.whatsapp, '', '', '']);
   });
@@ -192,7 +210,7 @@ function seedGuideSheet_(ss) {
     [''],
     ['٥) لوحة التحكم (الأسهل من الموبايل)'],
     ['افتح لينك /admin من نفس الموقع، واكتب الـ PIN. من هناك تعدّل الخدمات والأسعار والمواعيد والحلاقين، وتشوف حجوزات اليوم والجايّة، وتلغي أي حجز، وتغيّر الـ PIN.'],
-    ['الـ PIN الافتراضي 2580 — غيّره من صفحة «الإعدادات» جوه لوحة التحكم.']
+    ['مفيش PIN افتراضي — أول مرة هتحدد الـ PIN بنفسك، وهو اللي هتدخل بيه، وبيتخزن على السيرفر بس.']
   ];
   sh.getRange(1, 1, lines.length, 1).setValues(lines);
   sh.getRange(1, 1).setFontSize(15).setFontWeight('bold');
@@ -207,6 +225,66 @@ function seedGuideSheet_(ss) {
   return sh;
 }
 
+/* ترقية الشيت: صف «أيام إغلاق» لو مش موجود */
+function migrateClosedDays_(ss) {
+  var sh = ss.getSheetByName(SET_SHEET);
+  if (!sh || sh.getLastRow() === 0) return;
+  var vals = sh.getDataRange().getValues();
+  var has = false, daysRow = -1;
+  for (var i = 0; i < vals.length; i++) {
+    var a = String(vals[i][0] === null ? '' : vals[i][0]).trim();
+    if (a.indexOf('أيام إغلاق') === 0) has = true;
+    if (a.indexOf('عدد أيام') === 0) daysRow = i + 1;
+  }
+  if (has) { migrateEnglishColumns_(ss); return; }
+  var anchor = daysRow > 0 ? daysRow : sh.getLastRow();
+  sh.insertRowAfter(anchor);
+  sh.getRange(anchor + 1, 1, 1, 3).setValues([[
+    'أيام إغلاق', '1',
+    'أرقام الأيام المقفولة: 0=الأحد 1=الإثنين 2=الثلاثاء 3=الأربعاء 4=الخميس 5=الجمعة 6=السبت'
+  ]]);
+  sh.getRange(anchor + 1, 1).setFontWeight('bold');
+}
+
+/* ترقية: أعمدة الأسماء الإنجليزية في الشيت */
+function migrateEnglishColumns_(ss) {
+  var sh = ss.getSheetByName(SET_SHEET);
+  if (!sh) return;
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('EN_COLS') === '1') return;
+  var vals = sh.getDataRange().getValues();
+  for (var i = 0; i < vals.length; i++) {
+    var a = String(vals[i][0] === null ? '' : vals[i][0]).trim();
+    if (a === 'الخدمة') {
+      sh.getRange(i + 1, 6, 1, 2).setValues([['الاسم بالإنجليزي', 'الوصف بالإنجليزي']]).setFontWeight('bold');
+      sh.setColumnWidth(6, 160);
+      sh.setColumnWidth(7, 260);
+    }
+    if (a === 'الحلاق') {
+      sh.getRange(i + 1, 6).setValue('الاسم بالإنجليزي').setFontWeight('bold');
+    }
+    if (a === 'أحمد' && !String(vals[i][5] || '').trim()) sh.getRange(i + 1, 6).setValue('Ahmed');
+    if (a === 'عمر' && !String(vals[i][5] || '').trim()) sh.getRange(i + 1, 6).setValue('Omar');
+  }
+  props.setProperty('EN_COLS', '1');
+}
+
+/* يوم الأسبوع من تاريخ نصي yyyy-MM-dd — 0=الأحد */
+function weekdayOf_(date) {
+  var p = String(date).split('-');
+  if (p.length !== 3) return -1;
+  var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12, 0, 0);
+  return d.getDay();
+}
+
+function isClosedDay_(s, date) {
+  var wd = weekdayOf_(date);
+  if (wd < 0) return false;
+  var list = s.closed_days || [];
+  for (var i = 0; i < list.length; i++) if (Number(list[i]) === wd) return true;
+  return false;
+}
+
 /* يقرأ الإعدادات من الشيت في كل طلب — عشان أي تعديل يظهر مع أول تحميل */
 function readSettings_() {
   var ss = getSpreadsheet_();
@@ -219,6 +297,7 @@ function readSettings_() {
     close: DEFAULTS.CLOSE_TIME,
     slot_minutes: DEFAULTS.SLOT_MINUTES,
     days_ahead: DEFAULTS.DAYS_AHEAD,
+    closed_days: DEFAULTS.CLOSED_DAYS.slice(),
     barbers: [],
     services: []
   };
@@ -251,6 +330,8 @@ function readSettings_() {
         minutes: mins,
         price: priceOf_(cRaw),
         desc: String(row[3] === null || row[3] === undefined ? '' : row[3]).trim(),
+        name_en: String(row[5] === null || row[5] === undefined ? '' : row[5]).trim(),
+        desc_en: String(row[6] === null || row[6] === undefined ? '' : row[6]).trim(),
         hidden: (hideCell === 'لا' || hideCell.toLowerCase() === 'no' || hideCell === '0' || hideCell === 'مخفي')
       });
       continue;
@@ -261,6 +342,7 @@ function readSettings_() {
       var bClose = timeOf_(row[3], '');
       out.barbers.push({
         id: 'b' + (i + 1), name: a, whatsapp: num,
+        name_en: String(row[5] === null || row[5] === undefined ? '' : row[5]).trim(),
         open: bOpen || out.open, close: bClose || out.close,
         has_hours: !!(bOpen || bClose)
       });
@@ -274,14 +356,28 @@ function readSettings_() {
     else if (a.indexOf('وقت الإغلاق') === 0) out.close = timeOf_(bRaw, out.close);
     else if (a.indexOf('مدة السلة') === 0) out.slot_minutes = Math.max(5, toInt_(b, out.slot_minutes));
     else if (a.indexOf('عدد أيام') === 0) out.days_ahead = Math.min(60, Math.max(1, toInt_(b, out.days_ahead)));
+    else if (a.indexOf('أيام إغلاق') === 0) {
+      var parts = b.split(/[^0-9]+/);
+      var days = [];
+      for (var q = 0; q < parts.length; q++) {
+        var n = parseInt(parts[q], 10);
+        if (!isNaN(n) && n >= 0 && n <= 6) days.push(n);
+      }
+      out.closed_days = days;
+    }
   }
 
   if (!out.services.length) out.services = DEFAULTS.SERVICES.map(function (s, i) {
     return { id: 'd' + i, name: s.name, minutes: s.minutes, price: null, desc: '' };
   });
   if (!out.barbers.length) out.barbers = DEFAULTS.BARBERS.map(function (b, i) {
-    return { id: 'd' + i, name: b.name, whatsapp: b.whatsapp };
+    return { id: 'd' + i, name: b.name, name_en: b.name_en, whatsapp: b.whatsapp };
   });
+  for (var bi = 0; bi < out.barbers.length; bi++) {
+    if (!out.barbers[bi].name_en) {
+      out.barbers[bi].name_en = (bi === 0 ? 'Ahmed' : (bi === 1 ? 'Omar' : out.barbers[bi].name));
+    }
+  }
   return out;
 }
 
@@ -342,10 +438,16 @@ function handle_(params) {
     else if (action === 'book') out = book_(params);
     else if (action === 'cancel') out = cancel_(params);
     else if (action === 'adminLogin') out = adminLogin_(params);
+    else if (action === 'adminPinStatus') out = adminPinStatus_();
+    else if (action === 'adminSetupPin') out = adminSetupPin_(params);
     else if (action === 'adminData') { var b1 = needToken_(params); out = b1 || { ok: true, data: adminData_() }; }
     else if (action === 'adminSaveServices') out = adminSaveServices_(params);
     else if (action === 'adminSaveShop') out = adminSaveShop_(params);
     else if (action === 'adminCancel') out = adminCancel_(params);
+    else if (action === 'adminAddTimeOff') out = adminAddTimeOff_(params);
+    else if (action === 'adminDeleteTimeOff') out = adminDeleteTimeOff_(params);
+    else if (action === 'adminDeleteBooking') out = adminDeleteBooking_(params);
+    else if (action === 'adminDriveCheck') out = adminDriveCheck_(params);
     else if (action === 'adminChangePin') out = adminChangePin_(params);
     else if (action === 'setup') out = { ok: true, sheet: getSpreadsheet_().getUrl() };
     else out = { ok: false, code: 'bad_action', message: 'طلب غير معروف' };
@@ -372,10 +474,14 @@ function config_() {
     open: s.open,
     close: s.close,
     days_ahead: s.days_ahead,
-    barbers: s.barbers.map(function (b) { return { id: b.id, name: b.name, whatsapp: String(b.whatsapp || '') }; }),
+    closed_days: s.closed_days || [],
+    barbers: s.barbers.map(function (b) {
+      return { id: b.id, name: b.name, name_en: String(b.name_en || ''), whatsapp: String(b.whatsapp || '') };
+    }),
     services: s.services.filter(function (v) { return !v.hidden; }).map(function (v) {
-      return { id: v.id, name: v.name, minutes: Number(v.minutes),
-               price: (v.price === null ? null : Number(v.price)), desc: String(v.desc || '') };
+      return { id: v.id, name: v.name, name_en: String(v.name_en || ''), minutes: Number(v.minutes),
+               price: (v.price === null ? null : Number(v.price)),
+               desc: String(v.desc || ''), desc_en: String(v.desc_en || '') };
     }),
     today: now.date,
     now_minutes: now.minutes
@@ -385,19 +491,30 @@ function config_() {
 function day_(params) {
   var s = readSettings_();
   var barber = findBarber_(s, params.barber);
-  var service = findService_(s, params.service);
+  var svcs = resolveServices_(s, params);
+  var minutes = totalMinutes_(svcs);
   var now = nowParts_(s);
   var date = String(params.date || now.date);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return { ok: false, code: 'bad_date', message: 'التاريخ غير صحيح' };
+    return { ok: false, code: 'bad_date', message: msg_(langB, 'التاريخ غير صحيح', 'That date is not valid') };
   }
-  var bookings = readBookings_(date, barber.name);
+  var closed = isClosedDay_(s, date);
+  var bookings = closed ? [] : readBookings_(date, barber.name);
+  var timeOff = closed ? [] : readTimeOff_(date, barber.name);
   return {
     ok: true,
     date: date,
+    closed: closed,
+    closed_label: closed ? WEEKDAYS[weekdayOf_(date)] : '',
     barber: { id: barber.id, name: barber.name },
-    service: { id: service.id, name: service.name, minutes: service.minutes, price: service.price, desc: service.desc },
-    slots: buildSlots_(date, service.minutes, bookings, s, now, barber),
+    service: { id: svcs[0].id, name: servicesLabel_(svcs), minutes: minutes,
+               price: totalPrice_(svcs), desc: svcs[0].desc },
+    services: svcs.map(function (v) {
+      return { id: v.id, name: v.name, minutes: Number(v.minutes),
+               price: (v.price === null ? null : Number(v.price)), desc: String(v.desc || '') };
+    }),
+    minutes: minutes,
+    slots: buildSlots_(date, minutes, bookings, s, now, barber, timeOff, closed),
     today: now.date,
     now_minutes: now.minutes
   };
@@ -412,29 +529,63 @@ function book_(params) {
     var s = readSettings_();
     var now = nowParts_(s);
     var barber = findBarber_(s, params.barber);
-    var service = findService_(s, params.service);
+    var langB = String(params.lang || 'ar').toLowerCase() === 'en' ? 'en' : 'ar';
+    var svcs = resolveServices_(s, params);
+    var minutes = totalMinutes_(svcs);
+    var price = totalPrice_(svcs);
+    var lang = langB;
+    var svcLabel = lang === 'en'
+      ? svcs.map(function (v) { return v.name_en || v.name; }).join(' + ')
+      : servicesLabel_(svcs);
     var date = String(params.date || '');
     var start = String(params.start || '');
     var name = String(params.name || '').trim();
     var phone = String(params.phone || '').replace(/[^\d]/g, '');
 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, code: 'bad_date', message: 'التاريخ غير صحيح' };
-    if (!/^\d{2}:\d{2}$/.test(start)) return { ok: false, code: 'bad_time', message: 'الوقت غير صحيح' };
-    if (name.length < 2 || name.length > 40) return { ok: false, code: 'bad_name', message: 'اكتب اسمك (حرفين على الأقل)' };
-    if (phone.length < 8 || phone.length > 15) return { ok: false, code: 'bad_phone', message: 'رقم الموبايل مش صحيح' };
+    if (!/^\d{2}:\d{2}$/.test(start)) return { ok: false, code: 'bad_time', message: msg_(langB, 'الوقت غير صحيح', 'That time is not valid') };
+    if (name.length < 2 || name.length > 40) return { ok: false, code: 'bad_name', message: msg_(langB, 'اكتب اسمك (حرفين على الأقل)', 'Enter your name (at least two letters)') };
+    if (phone.length < 8 || phone.length > 15) return { ok: false, code: 'bad_phone', message: msg_(langB, 'رقم الموبايل مش صحيح', 'That mobile number is not valid') };
 
     var startM = hm2min_(start);
-    var endM = startM + service.minutes;
+    var endM = startM + minutes;
     var hrs = barberHours_(s, barber);
     var openM = hm2min_(hrs.open);
     var closeM = hm2min_(hrs.close);
     if (closeM <= openM) closeM += 24 * 60;
-    if (startM < openM || endM > closeM) return { ok: false, code: 'out_of_hours', message: 'الوقت ده خارج مواعيد عمل ' + barber.name };
-    if (date < now.date) return { ok: false, code: 'past', message: 'اليوم ده عدّى' };
-    if (date === now.date && startM <= now.minutes) return { ok: false, code: 'past', message: 'الوقت ده عدّى، اختار وقت تاني' };
+    if (startM < openM || endM > closeM) {
+      return { ok: false, code: 'out_of_hours',
+        message: msg_(langB,
+          'الميعاد ده مش كفاية للخدمات المختارة قبل ما المحل يقفل — اختار وقت أبدري',
+          'There is not enough time before closing for the services you picked — pick an earlier time') };
+    }
+    if (date < now.date) return { ok: false, code: 'past', message: msg_(langB, 'اليوم ده عدّى', 'That day has passed') };
+    if (date === now.date && startM <= now.minutes) return { ok: false, code: 'past', message: msg_(langB, 'الوقت ده عدّى، اختار وقت تاني', 'That time has passed, pick another') };
+
+    if (isClosedDay_(s, date)) {
+      return {
+        ok: false, code: 'closed',
+        message: langB === 'en'
+          ? 'The shop is closed on ' + WEEKDAYS_EN[weekdayOf_(date)] + ', pick another day'
+          : 'المحل مقفول يوم ' + WEEKDAYS[weekdayOf_(date)] + '، اختار يوم تاني'
+      };
+    }
 
     // القراءة جوه القفل: أي حجز تاني اتحفظ قبل كده هيظهر هنا
     var bookings = readBookings_(date, barber.name);
+    var timeOff = readTimeOff_(date, barber.name);
+    for (var k = 0; k < timeOff.length; k++) {
+      if (startM < timeOff[k].to && timeOff[k].from < endM) {
+        return {
+          ok: false,
+          code: 'blocked',
+          message: langB === 'en'
+            ? (barber.name_en || barber.name) + ' is not available at that time (time off). Nearest free times:'
+            : 'الوقت ده مش متاح مع ' + barber.name + ' (إجازة). دي أقرب المواعيد الفاضية:',
+          alternatives: nearestFree_(date, minutes, bookings, startM, s, now, barber, timeOff)
+        };
+      }
+    }
     var clash = null;
     for (var i = 0; i < bookings.length; i++) {
       if (startM < bookings[i].end && bookings[i].start < endM) { clash = bookings[i]; break; }
@@ -443,8 +594,10 @@ function book_(params) {
       return {
         ok: false,
         code: 'taken',
-        message: 'الوقت ده اتحجز خلاص مع ' + barber.name + '. دي أقرب المواعيد الفاضية:',
-        alternatives: nearestFree_(date, service.minutes, bookings, startM, s, now, barber)
+        message: langB === 'en'
+          ? 'That time was just booked with ' + (barber.name_en || barber.name) + '. Nearest free times:'
+          : 'الوقت ده اتحجز خلاص مع ' + barber.name + '. دي أقرب المواعيد الفاضية:',
+        alternatives: nearestFree_(date, minutes, bookings, startM, s, now, barber)
       };
     }
 
@@ -456,8 +609,8 @@ function book_(params) {
       sheet.getRange(rowAt, 8).setNumberFormat('@');
     } catch (e) {}
     sheet.appendRow([
-      code, date, min2hm_(startM), min2hm_(endM), barber.name, service.name,
-      service.minutes, (service.price === null ? '' : service.price), name, phone,
+      code, date, min2hm_(startM), min2hm_(endM), barber.name, svcLabel,
+      minutes, (price === null ? '' : price), name, phone,
       Utilities.formatDate(new Date(), s.timezone, 'yyyy-MM-dd HH:mm:ss'),
       ST_ACTIVE, ''
     ]);
@@ -465,15 +618,20 @@ function book_(params) {
     var booking = {
       code: code,
       date: date,
-      day_label: dayLabel_(date),
+      day_label: lang === 'en' ? dayLabelEn_(date) : dayLabel_(date),
+      lang: lang,
       start: min2hm_(startM),
       end: min2hm_(endM),
-      start_label: timeLabel_(startM),
-      end_label: timeLabel_(endM),
-      barber: barber.name,
-      service: service.name,
-      minutes: service.minutes,
-      price: service.price,
+      start_label: lang === 'en' ? timeLabelEn_(startM) : timeLabel_(startM),
+      end_label: lang === 'en' ? timeLabelEn_(endM) : timeLabel_(endM),
+      barber: langB === 'en' ? (barber.name_en || barber.name) : barber.name,
+      service: svcLabel,
+      services: svcs.map(function (v) {
+        return { id: v.id, name: v.name, minutes: Number(v.minutes),
+                 price: (v.price === null ? null : Number(v.price)) };
+      }),
+      minutes: minutes,
+      price: price,
       name: name,
       phone: phone
     };
@@ -487,6 +645,26 @@ function book_(params) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ================== الإجازات / إيقاف ساعات ================== */
+
+function readTimeOff_(date, barberName) {
+  var sh = getSpreadsheet_().getSheetByName(TO_SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  var rows = sh.getRange(2, 1, sh.getLastRow() - 1, TO_HEADERS.length).getValues();
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (!String(r[0] || '').trim()) continue;
+    if (cellDate_(r[2]) !== String(date)) continue;
+    if (String(r[1]).trim() !== String(barberName).trim()) continue;
+    var f = hm2min_(cellHM_(r[3]));
+    var t = hm2min_(cellHM_(r[4]));
+    if (t <= f) t += 24 * 60;
+    out.push({ id: String(r[0]), from: f, to: t, note: String(r[5] || '') });
+  }
+  return out;
 }
 
 /* ================== الحجوزات ================== */
@@ -516,7 +694,9 @@ function barberHours_(s, barber) {
   return { open: o, close: cl };
 }
 
-function buildSlots_(date, duration, bookings, s, now, barber) {
+function buildSlots_(date, duration, bookings, s, now, barber, timeOff, closed) {
+  if (closed) return [];
+  timeOff = timeOff || [];
   var hrs = barberHours_(s, barber);
   var openM = hm2min_(hrs.open);
   var closeM = hm2min_(hrs.close);
@@ -528,6 +708,11 @@ function buildSlots_(date, duration, bookings, s, now, barber) {
     for (var i = 0; i < bookings.length; i++) {
       if (m < bookings[i].end && bookings[i].start < m + duration) { status = 'busy'; break; }
     }
+    if (status === 'free') {
+      for (var k = 0; k < timeOff.length; k++) {
+        if (m < timeOff[k].to && timeOff[k].from < m + duration) { status = 'blocked'; break; }
+      }
+    }
     if (status === 'free' && date < now.date) status = 'past';
     if (status === 'free' && date === now.date && m <= now.minutes) status = 'past';
     slots.push({ t: min2hm_(m), m: m, status: status, label: timeLabel_(m) });
@@ -535,8 +720,8 @@ function buildSlots_(date, duration, bookings, s, now, barber) {
   return slots;
 }
 
-function nearestFree_(date, duration, bookings, fromM, s, now, barber) {
-  var slots = buildSlots_(date, duration, bookings, s, now, barber);
+function nearestFree_(date, duration, bookings, fromM, s, now, barber, timeOff) {
+  var slots = buildSlots_(date, duration, bookings, s, now, barber, timeOff || [], false);
   var free = slots.filter(function (x) { return x.status === 'free'; });
   // الأقرب الأول، وبيفضّل اللي بعده على اللي فات
   free.sort(function (a, b) {
@@ -563,9 +748,58 @@ function findService_(s, id) {
 }
 
 
+/* خدمة واحدة أو أكتر في نفس الحجز */
+function findServiceStrict_(s, id) {
+  var key = String(id || '').trim();
+  if (!key) return null;
+  for (var i = 0; i < s.services.length; i++) {
+    if (s.services[i].id === key || s.services[i].name === key) return s.services[i];
+  }
+  return null;
+}
+
+function resolveServices_(s, params) {
+  var raw = String((params && params.services) || (params && params.service) || '');
+  var ids = raw.split(/[,\s]+/);
+  var list = [], seen = {};
+  for (var i = 0; i < ids.length; i++) {
+    if (!ids[i]) continue;
+    var svc = findServiceStrict_(s, ids[i]);
+    if (!svc || seen[svc.id]) continue;
+    seen[svc.id] = 1;
+    list.push(svc);
+  }
+  if (!list.length) list.push(s.services[0]);
+  return list;
+}
+
+function totalMinutes_(list) {
+  var t = 0;
+  for (var i = 0; i < list.length; i++) t += Number(list[i].minutes) || 0;
+  return t;
+}
+
+/* السعر الإجمالي — null لو أي خدمة سعرها مش متحدد */
+function totalPrice_(list) {
+  var sum = 0;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].price === null || list[i].price === undefined || list[i].price === '') return null;
+    sum += Number(list[i].price) || 0;
+  }
+  return sum > 0 ? sum : null;
+}
+
+function servicesLabel_(list) {
+  var names = [];
+  for (var i = 0; i < list.length; i++) names.push(list[i].name);
+  return names.join(' + ');
+}
+
 /* خلايا الشيت بترجع أحيانًا Date (جوجل بيحوّل التاريخ/الوقت لوحده) — دي بتوحّدها لنص */
 function ssTz_() {
-  try { return getSpreadsheet_().getSpreadsheetTimeZone() || 'Africa/Cairo'; } catch (e) { return 'Africa/Cairo'; }
+  if (__TZ_CACHE) return __TZ_CACHE;
+  try { __TZ_CACHE = getSpreadsheet_().getSpreadsheetTimeZone() || 'Africa/Cairo'; } catch (e) { __TZ_CACHE = 'Africa/Cairo'; }
+  return __TZ_CACHE;
 }
 function cellDate_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, ssTz_(), 'yyyy-MM-dd');
@@ -612,20 +846,54 @@ function nowParts_(s) {
   return { date: date, minutes: mins };
 }
 
+var WEEKDAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+var MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June',
+                 'July', 'August', 'September', 'October', 'November', 'December'];
+
+function dayLabelEn_(date) {
+  var p = String(date).split('-');
+  var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12, 0, 0);
+  return WEEKDAYS_EN[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS_EN[d.getMonth()] + ' ' + p[0];
+}
+
+function timeLabelEn_(m) {
+  var mm = ((m % 1440) + 1440) % 1440;
+  var h = Math.floor(mm / 60), mi = mm % 60;
+  var suffix = h < 12 ? 'AM' : 'PM';
+  var h12 = h % 12; if (h12 === 0) h12 = 12;
+  return h12 + ':' + (mi < 10 ? '0' : '') + mi + ' ' + suffix;
+}
+
 function dayLabel_(date) {
   var p = date.split('-');
   var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
   return WEEKDAYS[d.getDay()] + ' ' + Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1] + ' ' + p[0];
 }
 
+/* رسائل الخطأ حسب لغة العميل */
+function msg_(lang, ar, en) { return lang === 'en' ? en : ar; }
+
 function whatsappText_(b, barber, s) {
+  if (b.lang === 'en') {
+    var barberEn = barber.name_en || barber.name;
+    return 'Hello ' + barberEn + ' 👋\n' +
+      'New booking at ' + (s.shop || DEFAULTS.SHOP_NAME) + '\n' +
+      '————————————\n' +
+      'Name: ' + b.name + '\n' +
+      'Phone: ' + b.phone + '\n' +
+      'Barber: ' + barberEn + '\n' +
+      'Services: ' + b.service + ' (' + b.minutes + ' min' + (b.price ? ' — ' + b.price + ' EGP' : '') + ')\n' +
+      'Day: ' + b.day_label + '\n' +
+      'Time: ' + b.start_label + ' to ' + b.end_label + '\n' +
+      'Booking no: ' + b.code;
+  }
   return 'أهلاً ' + barber.name + ' 👋\n' +
     'حجز جديد في ' + (s.shop || DEFAULTS.SHOP_NAME) + '\n' +
     '————————————\n' +
     'الاسم: ' + b.name + '\n' +
     'الموبايل: ' + b.phone + '\n' +
     'الحلاق: ' + b.barber + '\n' +
-    'الخدمة: ' + b.service + ' (' + b.minutes + ' دقيقة' + (b.price ? ' — ' + b.price + ' ج.م' : '') + ')\n' +
+    'الخدمات: ' + b.service + ' (' + b.minutes + ' دقيقة' + (b.price ? ' — ' + b.price + ' ج.م' : '') + ')\n' +
     'اليوم: ' + b.day_label + '\n' +
     'الساعة: ' + b.start_label + ' إلى ' + b.end_label + '\n' +
     'رقم الحجز: ' + b.code;
@@ -633,6 +901,16 @@ function whatsappText_(b, barber, s) {
 
 /* تشغيل يدوي مرة واحدة من المحرر عشان يتعمل الشيت والإعدادات */
 function whatsappCancelText_(b, s) {
+  if (b.lang === 'en') {
+    return 'Hello ' + b.barber + ' 👋\n' +
+      'I cancelled my booking at ' + (s.shop || DEFAULTS.SHOP_NAME) + '\n' +
+      '————————————\n' +
+      'Name: ' + b.name + '\n' +
+      'Day: ' + b.day_label + '\n' +
+      'Time: ' + b.start_label + '\n' +
+      'Service: ' + b.service + '\n' +
+      'Booking no: ' + b.code;
+  }
   return 'أهلاً ' + b.barber + ' 👋\n' +
     'ألغيت حجزي في ' + (s.shop || DEFAULTS.SHOP_NAME) + '\n' +
     '————————————\n' +
@@ -651,37 +929,41 @@ function cancel_(params) {
   }
   try {
     var s = readSettings_();
+    var langC = String(params.lang || 'ar').toLowerCase() === 'en' ? 'en' : 'ar';
     var code = String(params.code || '').trim().toUpperCase();
     var phone = String(params.phone || '').replace(/[^\d]/g, '');
-    if (code.length < 3) return { ok: false, code: 'bad_code', message: 'اكتب رقم الحجز زي ما هو مكتوب في التأكيد' };
-    if (phone.length < 8) return { ok: false, code: 'bad_phone', message: 'اكتب رقم الموبايل اللي حجزت بيه' };
+    if (code.length < 3) return { ok: false, code: 'bad_code', message: msg_(langC, 'اكتب رقم الحجز زي ما هو مكتوب في التأكيد', 'Enter the booking number exactly as shown in the confirmation') };
+    if (phone.length < 8) return { ok: false, code: 'bad_phone', message: msg_(langC, 'اكتب رقم الموبايل اللي حجزت بيه', 'Enter the mobile number you booked with') };
 
     var sh = getSpreadsheet_().getSheetByName(BOOK_SHEET);
     var last = sh.getLastRow();
-    if (last < 2) return { ok: false, code: 'not_found', message: 'مفيش حجز بالرقم ده' };
+    if (last < 2) return { ok: false, code: 'not_found', message: msg_(langC, 'مفيش حجز بالرقم ده', 'No booking with that number') };
     var rows = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
 
     var hit = -1;
     for (var i = 0; i < rows.length; i++) {
       if (String(rows[i][0]).trim().toUpperCase() === code) { hit = i; break; }
     }
-    if (hit < 0) return { ok: false, code: 'not_found', message: 'مفيش حجز بالرقم ده. راجع رقم الحجز في رسالة التأكيد' };
+    if (hit < 0) return { ok: false, code: 'not_found', message: msg_(langC, 'مفيش حجز بالرقم ده. راجع رقم الحجز في رسالة التأكيد', 'No booking with that number. Check the number in your confirmation') };
 
     var r = rows[hit];
     if (last9_(r[9]) !== last9_(phone)) {
-      return { ok: false, code: 'wrong_phone', message: 'رقم الموبايل مش مطابق للرقم اللي اتحجز بيه' };
+      return { ok: false, code: 'wrong_phone', message: msg_(langC, 'رقم الموبايل مش مطابق للرقم اللي اتحجز بيه', 'That mobile number does not match the booking') };
     }
 
     var d = cellDate_(r[1]);
+    var lang = String(params.lang || 'ar').toLowerCase() === 'en' ? 'en' : 'ar';
 
     var booking = {
       code: String(r[0]),
       date: d,
-      day_label: dayLabel_(d),
-      start_label: timeLabel_(hm2min_(cellHM_(r[2]))),
-      end_label: timeLabel_(hm2min_(cellHM_(r[3]))),
+      lang: lang,
+      day_label: lang === 'en' ? dayLabelEn_(d) : dayLabel_(d),
+      start_label: lang === 'en' ? timeLabelEn_(hm2min_(cellHM_(r[2]))) : timeLabel_(hm2min_(cellHM_(r[2]))),
+      end_label: lang === 'en' ? timeLabelEn_(hm2min_(cellHM_(r[3]))) : timeLabel_(hm2min_(cellHM_(r[3]))),
       barber: String(r[4]),
       service: String(r[5]),
+      service_en: '',
       minutes: Number(r[6]) || 0,
       price: cellNum_(r[7]),
       name: String(r[8]),
@@ -691,7 +973,7 @@ function cancel_(params) {
     if (String(r[11] || '').trim() === ST_CANCELLED) {
       return {
         ok: true, code: 'already', already: true, booking: booking,
-        message: 'الحجز ده ملغي خلاص من قبل كده. لو عايز تحجز تاني اختار ميعاد جديد.'
+        message: msg_(langC, 'الحجز ده ملغي خلاص من قبل كده. لو عايز تحجز تاني اختار ميعاد جديد.', 'This booking is already cancelled. Book a new time if you want one.')
       };
     }
 
@@ -722,7 +1004,11 @@ function last9_(v) {
 
 const ADMIN_PIN_DEFAULT = '2580';
 const TOKEN_HOURS = 24;
+const PIN_MIN_LEN = 6;
+const MAX_FAILS = 5;
+const LOCK_MINUTES = 15;
 
+/* الـ PIN بيتخزن في خصائص السكربت على السيرفر بس — مفيش أي نسخة منه في ملفات الموقع */
 function getPin_() {
   var v = PropertiesService.getScriptProperties().getProperty('ADMIN_PIN');
   return v ? String(v) : ADMIN_PIN_DEFAULT;
@@ -730,6 +1016,55 @@ function getPin_() {
 
 function setPin_(pin) {
   PropertiesService.getScriptProperties().setProperty('ADMIN_PIN', String(pin));
+}
+
+/* الـ PIN متعيّن بس لو صاحب المحل حطّه بنفسه — الافتراضي مش PIN */
+function pinIsSet_() {
+  var v = PropertiesService.getScriptProperties().getProperty('ADMIN_PIN');
+  return !!v && String(v) !== ADMIN_PIN_DEFAULT;
+}
+
+/* PIN قوي: ٦ أرقام على الأقل، مش متكرر، مش متسلسل، ومش الافتراضي */
+function pinWeak_(pin) {
+  var p = String(pin || '');
+  if (!/^\d{4,8}$/.test(p)) return 'الـ PIN لازم يكون أرقام بس (٦ لـ ٨)';
+  if (p.length < PIN_MIN_LEN) return 'الـ PIN لازم ٦ أرقام على الأقل';
+  if (p === ADMIN_PIN_DEFAULT) return 'الـ PIN ده هو الافتراضي، اختار واحد تاني';
+  if (/^(\d)\1+$/.test(p)) return 'مينفعش كل الأرقام زي بعضها';
+  var seqUp = true, seqDown = true;
+  for (var i = 1; i < p.length; i++) {
+    if (Number(p[i]) !== Number(p[i - 1]) + 1) seqUp = false;
+    if (Number(p[i]) !== Number(p[i - 1]) - 1) seqDown = false;
+  }
+  if (seqUp || seqDown) return 'مينفعش أرقام متسلسلة زي 123456';
+  return '';
+}
+
+/* قفل بعد محاولات غلط كتير */
+function pinLocked_() {
+  var props = PropertiesService.getScriptProperties();
+  var until = Number(props.getProperty('PIN_LOCK_UNTIL') || 0);
+  if (until > Date.now()) {
+    return Math.max(1, Math.ceil((until - Date.now()) / 60000));
+  }
+  return 0;
+}
+
+function pinFail_() {
+  var props = PropertiesService.getScriptProperties();
+  var n = Number(props.getProperty('PIN_FAILS') || 0) + 1;
+  if (n >= MAX_FAILS) {
+    props.setProperty('PIN_LOCK_UNTIL', String(Date.now() + LOCK_MINUTES * 60000));
+    props.setProperty('PIN_FAILS', '0');
+  } else {
+    props.setProperty('PIN_FAILS', String(n));
+  }
+}
+
+function pinReset_() {
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty('PIN_FAILS', '0');
+  props.deleteProperty('PIN_LOCK_UNTIL');
 }
 
 function newToken_() {
@@ -758,9 +1093,55 @@ function needToken_(params) {
 }
 
 function adminLogin_(params) {
+  if (!pinIsSet_()) {
+    return { ok: false, code: 'needs_setup', message: 'حدد الـ PIN بتاعك الأول' };
+  }
+  var mins = pinLocked_();
+  if (mins) {
+    return { ok: false, code: 'locked', message: 'محاولات كتير غلط. جرّب تاني بعد ' + mins + ' دقيقة' };
+  }
   var pin = String(params.pin || '').trim();
   if (!pin) return { ok: false, code: 'bad_pin', message: 'اكتب الـ PIN' };
-  if (pin !== getPin_()) return { ok: false, code: 'bad_pin', message: 'الـ PIN غلط' };
+  if (pin !== getPin_()) {
+    pinFail_();
+    var left = MAX_FAILS - Number(PropertiesService.getScriptProperties().getProperty('PIN_FAILS') || 0);
+    return {
+      ok: false, code: 'bad_pin',
+      message: left > 0 ? 'الـ PIN غلط — فاضل ' + left + ' محاولات قبل القفل' : 'الـ PIN غلط'
+    };
+  }
+  pinReset_();
+  var weak = pinWeak_(getPin_());
+  return {
+    ok: true,
+    token: newToken_(),
+    must_change_pin: !!weak,
+    pin_note: weak || '',
+    data: adminData_()
+  };
+}
+
+/* شاشة أول مرة: هل الـ PIN متعيّن؟ */
+function adminPinStatus_() {
+  return { ok: true, needs_setup: !pinIsSet_() };
+}
+
+/* أول مرة: صاحب المحل يحدد الـ PIN بنفسه — مفيش PIN افتراضي */
+function adminSetupPin_(params) {
+  if (pinIsSet_()) {
+    return { ok: false, code: 'already_set', message: 'الـ PIN متعيّن خلاص — اكتبه وسجّل دخول' };
+  }
+  var mins = pinLocked_();
+  if (mins) {
+    return { ok: false, code: 'locked', message: 'محاولات كتير غلط. جرّب تاني بعد ' + mins + ' دقيقة' };
+  }
+  var pin = String(params.pin || '').trim();
+  var pin2 = String(params.pin2 || '').trim();
+  var weak = pinWeak_(pin);
+  if (weak) return { ok: false, code: 'bad_data', message: weak };
+  if (pin !== pin2) return { ok: false, code: 'bad_data', message: 'الرقمين مش زي بعض' };
+  setPin_(pin);
+  pinReset_();
   return { ok: true, token: newToken_(), data: adminData_() };
 }
 
@@ -777,14 +1158,16 @@ function adminData_() {
     today: now.date,
     now_minutes: now.minutes,
     barbers: s.barbers.map(function (b) {
-      return { id: b.id, name: b.name, whatsapp: String(b.whatsapp || ''),
+      return { id: b.id, name: b.name, name_en: String(b.name_en || ''), whatsapp: String(b.whatsapp || ''),
                open: b.open, close: b.close, has_hours: !!b.has_hours };
     }),
+    closed_days: s.closed_days || [],
     services: s.services.map(function (v) {
-      return { id: v.id, name: v.name, minutes: Number(v.minutes),
+      return { id: v.id, name: v.name, name_en: String(v.name_en || ''), minutes: Number(v.minutes),
                price: (v.price === null ? null : Number(v.price)),
-               desc: String(v.desc || ''), hidden: !!v.hidden };
+               desc: String(v.desc || ''), desc_en: String(v.desc_en || ''), hidden: !!v.hidden };
     }),
+    time_off: adminTimeOff_(now),
     bookings: adminBookings_(s, now)
   };
 }
@@ -867,10 +1250,12 @@ function writeServices_(list) {
         Number(s.minutes) || 30,
         (s.price === null || s.price === '' || s.price === undefined ? '' : Number(s.price)),
         String(s.desc || ''),
-        (s.hidden ? 'لا' : 'نعم')
+        (s.hidden ? 'لا' : 'نعم'),
+        String(s.name_en || '').trim(),
+        String(s.desc_en || '').trim()
       ];
     });
-    sh.getRange(sec.startRow, 1, need, 5).setValues(data);
+    sh.getRange(sec.startRow, 1, need, 7).setValues(data);
   }
 }
 
@@ -890,9 +1275,9 @@ function writeBarbers_(list) {
   if (need > 0) {
     var data = list.map(function (b) {
       return [String(b.name || '').trim(), String(b.whatsapp || '').replace(/[^\d]/g, ''),
-              String(b.open || ''), String(b.close || '')];
+              String(b.open || ''), String(b.close || ''), String(b.name_en || '').trim()];
     });
-    sh.getRange(sec.startRow, 1, need, 4).setValues(data);
+    sh.getRange(sec.startRow, 1, need, 5).setValues(data);
   }
 }
 
@@ -940,11 +1325,128 @@ function adminSaveShop_(params) {
   writeShopField_('مدة السلة', slot);
   writeShopField_('عدد أيام', days);
 
+  if (params.closed_days !== undefined && params.closed_days !== null) {
+    var parts = String(params.closed_days).split(/[^0-9]+/);
+    var cd = [];
+    for (var z = 0; z < parts.length; z++) {
+      var n2 = parseInt(parts[z], 10);
+      if (!isNaN(n2) && n2 >= 0 && n2 <= 6) cd.push(n2);
+    }
+    if (!writeShopField_('أيام إغلاق', cd.join(','))) {
+      return { ok: false, code: 'bad_data', message: 'صف «أيام إغلاق» مش موجود في شيت الإعدادات' };
+    }
+  }
+
   var barbers;
   try { barbers = JSON.parse(params.barbers || '[]'); } catch (e) { barbers = []; }
   if (barbers.length) writeBarbers_(barbers);
 
   return { ok: true, data: adminData_() };
+}
+
+function adminTimeOff_(now) {
+  var sh = getSpreadsheet_().getSheetByName(TO_SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  var rows = sh.getRange(2, 1, sh.getLastRow() - 1, TO_HEADERS.length).getValues();
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    var d = cellDate_(r[2]);
+    if (!String(r[0] || '').trim() || !d) continue;
+    out.push({
+      id: String(r[0]),
+      barber: String(r[1]),
+      date: d,
+      day_label: dayLabel_(d),
+      from: cellHM_(r[3]),
+      to: cellHM_(r[4]),
+      note: String(r[5] || ''),
+      created: String(r[6] || '')
+    });
+  }
+  out.sort(function (a, b) { return (a.date + a.from).localeCompare(b.date + b.from); });
+  return out;
+}
+
+function adminAddTimeOff_(params) {
+  var bad = needToken_(params); if (bad) return bad;
+  var s = readSettings_();
+  var barber = findBarber_(s, params.barber);
+  var date = String(params.date || '');
+  var from = String(params.from || '');
+  var to = String(params.to || '');
+  var note = String(params.note || '').trim().slice(0, 80);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, code: 'bad_data', message: 'اختار التاريخ' };
+  if (!/^\d{1,2}:\d{2}$/.test(from) || !/^\d{1,2}:\d{2}$/.test(to)) {
+    return { ok: false, code: 'bad_data', message: 'اكتب الساعة بصيغة 14:00' };
+  }
+  var f = hm2min_(from), t = hm2min_(to);
+  if (t <= f) return { ok: false, code: 'bad_data', message: 'وقت النهاية لازم يكون بعد البداية' };
+  if (isClosedDay_(s, date)) {
+    return { ok: false, code: 'closed', message: 'اليوم ده مقفول أصلًا (' + WEEKDAYS[weekdayOf_(date)] + ')' };
+  }
+  var code = 'TO-' + Utilities.getUuid().replace(/-/g, '').slice(0, 5).toUpperCase();
+  var sh = getSpreadsheet_().getSheetByName(TO_SHEET);
+  var rowAt = sh.getLastRow() + 1;
+  try { sh.getRange(rowAt, 1, 1, TO_HEADERS.length).setNumberFormat('@'); } catch (e) {}
+  sh.appendRow([
+    code, barber.name, date, min2hm_(f), min2hm_(t), note,
+    Utilities.formatDate(new Date(), s.timezone, 'yyyy-MM-dd HH:mm:ss')
+  ]);
+  return { ok: true, code: code, message: 'اتسجلت الإجازة', data: adminData_() };
+}
+
+function adminDeleteTimeOff_(params) {
+  var bad = needToken_(params); if (bad) return bad;
+  var id = String(params.id || '').trim().toUpperCase();
+  if (!id) return { ok: false, code: 'bad_data', message: 'مفيش رقم إجازة' };
+  var sh = getSpreadsheet_().getSheetByName(TO_SHEET);
+  var last = sh.getLastRow();
+  if (last < 2) return { ok: false, code: 'not_found', message: 'مفيش إجازات' };
+  var rows = sh.getRange(2, 1, last - 1, TO_HEADERS.length).getValues();
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0]).trim().toUpperCase() === id) {
+      sh.deleteRow(i + 2);
+      return { ok: true, message: 'اتشالت الإجازة', data: adminData_() };
+    }
+  }
+  return { ok: false, code: 'not_found', message: 'مفيش إجازة بالرقم ده' };
+}
+
+/* فحص مشاركة ملف الشيت — للمالك بس */
+function adminDriveCheck_(params) {
+  var bad = needToken_(params); if (bad) return bad;
+  var ss = getSpreadsheet_();
+  var out = { id: ss.getId(), name: ss.getName() };
+  try {
+    var f = DriveApp.getFileById(ss.getId());
+    out.access = String(f.getSharingAccess());
+    out.permission = String(f.getSharingPermission());
+    var eds = f.getEditors().map(function (u) { return u.getEmail(); });
+    var vws = f.getViewers().map(function (u) { return u.getEmail(); });
+    out.editors = eds;
+    out.viewers = vws;
+    out.owner = f.getOwner() ? f.getOwner().getEmail() : '';
+  } catch (e) { out.error = String(e); }
+  return { ok: true, drive: out };
+}
+
+/* مسح حجز واحد بالكود (لصاحب المحل، لو حصل حجز غلط) */
+function adminDeleteBooking_(params) {
+  var bad = needToken_(params); if (bad) return bad;
+  var code = String(params.code || '').trim().toUpperCase();
+  if (!code) return { ok: false, code: 'bad_data', message: 'مفيش رقم حجز' };
+  var sh = getSpreadsheet_().getSheetByName(BOOK_SHEET);
+  var last = sh.getLastRow();
+  if (last < 2) return { ok: false, code: 'not_found', message: 'مفيش حجوزات' };
+  var rows = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0]).trim().toUpperCase() === code) {
+      sh.deleteRow(i + 2);
+      return { ok: true, message: 'اتمسح الحجز', data: adminData_() };
+    }
+  }
+  return { ok: false, code: 'not_found', message: 'مفيش حجز بالرقم ده' };
 }
 
 function adminCancel_(params) {
@@ -970,15 +1472,25 @@ function adminCancel_(params) {
 
 function adminChangePin_(params) {
   var bad = needToken_(params); if (bad) return bad;
+  var mins = pinLocked_();
+  if (mins) return { ok: false, code: 'locked', message: 'محاولات كتير غلط. جرّب تاني بعد ' + mins + ' دقيقة' };
   var oldPin = String(params.old_pin || '').trim();
   var newPin = String(params.new_pin || '').trim();
-  if (oldPin !== getPin_()) return { ok: false, code: 'bad_pin', message: 'الـ PIN الحالي غلط' };
-  if (!/^\d{4,8}$/.test(newPin)) return { ok: false, code: 'bad_data', message: 'الـ PIN الجديد 4 لـ 8 أرقام' };
+  if (oldPin !== getPin_()) {
+    pinFail_();
+    return { ok: false, code: 'bad_pin', message: 'الـ PIN الحالي غلط' };
+  }
+  var weak = pinWeak_(newPin);
+  if (weak) return { ok: false, code: 'bad_data', message: weak };
   setPin_(newPin);
-  return { ok: true, message: 'اتغير الـ PIN' };
+  pinReset_();
+  return { ok: true, message: 'اتغير الـ PIN — احفظه في مكان آمن' };
 }
 
 function setup() {
   var ss = getSpreadsheet_();
   return ss.getUrl();
 }
+
+
+
